@@ -707,11 +707,11 @@ Phase 2 — Metadata & Mapping
 
 Phase 3 — Database & Provider Abstraction
 
-- [ ] Database class skeleton
-- [ ] Connection management
-- [ ] ISqlProvider interface
-- [ ] SqlServerProvider basics
-- [ ] Parameter building
+- [x] Database class skeleton
+- [x] Connection management
+- [x] ISqlProvider interface
+- [x] SqlServerProvider basics
+- [x] Parameter building
 
 Phase 4 — Query Builder
 

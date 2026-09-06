@@ -21,8 +21,6 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\src\MiniORM\src\MiniORM\MiniORM.csproj" />
-    <ProjectReference Include="..\..\src\MiniORM\src\MiniORM.SqlServer\MiniORM.SqlServer.csproj" />
     <ProjectReference Include="..\..\src\MiniORM\MiniORM.csproj" />
     <ProjectReference Include="..\..\src\MiniORM.SqlServer\MiniORM.SqlServer.csproj" />
   </ItemGroup>

@@ -1,4 +1,5 @@
 using System.Data.Common;
+using Microsoft.Data.SqlClient;
 using MiniORM.Providers;
 using MiniORM.Sql;
 
@@ -8,10 +9,6 @@ namespace MiniORM.SqlServer;
 /// SQL Server provider for MiniORM.
 /// Handles SQL Server-specific syntax such as [identifier] quoting and @parameters.
 /// </summary>
-/// <remarks>
-/// Phase 1 provides the provider shape and SQL generation.
-/// Real SQL Server connection creation will be completed in the database/provider phase.
-/// </remarks>
 public sealed class SqlServerProvider : ISqlProvider
 {
     /// <inheritdoc />
@@ -30,13 +27,18 @@ public sealed class SqlServerProvider : ISqlProvider
     /// <inheritdoc />
     public DbConnection CreateConnection(string connectionString)
     {
-        throw new NotImplementedException("SQL Server connection creation is planned for Phase 3. Add Microsoft.Data.SqlClient when implementing database execution.");
+        if (string.IsNullOrWhiteSpace(connectionString))
+        {
+            throw new ArgumentException("Connection string cannot be empty.", nameof(connectionString));
+        }
+
+        return new SqlConnection(connectionString);
     }
 
     /// <inheritdoc />
     public DbParameter CreateParameter(string name, object? value)
     {
-        throw new NotImplementedException("SQL Server parameter creation is planned for Phase 3. Add Microsoft.Data.SqlClient when implementing database execution.");
+        return new SqlParameter(name, value ?? DBNull.Value);
     }
 
     /// <inheritdoc />
