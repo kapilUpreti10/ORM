@@ -1,0 +1,130 @@
+using System.Data.Common;
+using Xunit;
+using MiniORM.Providers;
+using MiniORM.Query;
+
+namespace MiniORM.UnitTests.Query;
+
+public class QueryTests
+{
+    private class UserEntity
+    {
+        public int Id { get; set; }
+        public string Name { get; set; } = string.Empty;
+        public int Age { get; set; }
+    }
+
+    private class TestDb : IDatabase
+    {
+        public ISqlProvider Provider => null!;
+        public Logging.ILogger Logger => null!;
+        public DbTransaction? CurrentTransaction => null;
+
+        public DbConnection GetOpenConnection() => throw new NotImplementedException();
+        public Task<DbConnection> GetOpenConnectionAsync(CancellationToken cancellationToken = default) => throw new NotImplementedException();
+        public IQuery<T> Query<T>() where T : class => new Query<T>(this);
+        public T? Get<T>(object id) where T : class => throw new NotImplementedException();
+        public Task<T?> GetAsync<T>(object id, CancellationToken cancellationToken = default) where T : class => throw new NotImplementedException();
+        public void Insert<T>(T entity) where T : class => throw new NotImplementedException();
+        public Task InsertAsync<T>(T entity, CancellationToken cancellationToken = default) where T : class => throw new NotImplementedException();
+        public bool Update<T>(T entity) where T : class => throw new NotImplementedException();
+        public Task<bool> UpdateAsync<T>(T entity, CancellationToken cancellationToken = default) where T : class => throw new NotImplementedException();
+        public bool Delete<T>(object id) where T : class => throw new NotImplementedException();
+        public Task<bool> DeleteAsync<T>(object id, CancellationToken cancellationToken = default) where T : class => throw new NotImplementedException();
+        public bool Delete<T>(T entity) where T : class => throw new NotImplementedException();
+        public Task<bool> DeleteAsync<T>(T entity, CancellationToken cancellationToken = default) where T : class => throw new NotImplementedException();
+        public IReadOnlyList<T> Sql<T>(string sql, object? parameters = null) where T : class => throw new NotImplementedException();
+        public Task<IReadOnlyList<T>> SqlAsync<T>(string sql, object? parameters = null, CancellationToken cancellationToken = default) where T : class => throw new NotImplementedException();
+        public int Execute(string sql, object? parameters = null) => throw new NotImplementedException();
+        public Task<int> ExecuteAsync(string sql, object? parameters = null, CancellationToken cancellationToken = default) => throw new NotImplementedException();
+        public void Transaction(Action action) => throw new NotImplementedException();
+        public Task TransactionAsync(Func<Task> action, CancellationToken cancellationToken = default) => throw new NotImplementedException();
+        public void Dispose() { }
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+
+    private readonly IDatabase _db = new TestDb();
+
+    [Fact]
+    public void Constructor_NullDatabase_ThrowsArgumentNullException()
+    {
+        Assert.Throws<ArgumentNullException>(() => new Query<UserEntity>(null!));
+    }
+
+    [Fact]
+    public void Constructor_ValidDatabase_InitializesModel()
+    {
+        var query = new Query<UserEntity>(_db);
+
+        Assert.NotNull(query.Model);
+        Assert.Equal(typeof(UserEntity), query.Model.EntityType);
+    }
+
+    [Fact]
+    public void Where_ReturnsNewQueryInstanceWithWhereCondition()
+    {
+        var q1 = new Query<UserEntity>(_db);
+        var q2 = (Query<UserEntity>)q1.Where("Age > @age", new { age = 18 });
+
+        Assert.NotSame(q1, q2);
+        Assert.Empty(q1.Model.WhereClauses);
+        Assert.Single(q2.Model.WhereClauses);
+        Assert.Equal("Age > @age", q2.Model.WhereClauses[0].Condition);
+    }
+
+    [Fact]
+    public void OrderBy_ReturnsNewQueryInstanceWithOrderBy()
+    {
+        var q1 = new Query<UserEntity>(_db);
+        var q2 = (Query<UserEntity>)q1.OrderBy("Name DESC");
+
+        Assert.NotSame(q1, q2);
+        Assert.Empty(q1.Model.OrderByClauses);
+        Assert.Single(q2.Model.OrderByClauses);
+        Assert.Equal("Name", q2.Model.OrderByClauses[0].Column);
+        Assert.True(q2.Model.OrderByClauses[0].Descending);
+    }
+
+    [Fact]
+    public void SkipAndTake_ReturnsNewQueryInstanceWithPagination()
+    {
+        var q1 = new Query<UserEntity>(_db);
+        var q2 = (Query<UserEntity>)q1.Skip(20).Take(10);
+
+        Assert.NotSame(q1, q2);
+        Assert.Null(q1.Model.SkipCount);
+        Assert.Null(q1.Model.TakeCount);
+        Assert.Equal(20, q2.Model.SkipCount);
+        Assert.Equal(10, q2.Model.TakeCount);
+    }
+
+    [Fact]
+    public void Select_ReturnsNewQueryInstanceWithSelectedColumns()
+    {
+        var q1 = new Query<UserEntity>(_db);
+        var q2 = (Query<UserEntity>)q1.Select("Id", "Name");
+
+        Assert.NotSame(q1, q2);
+        Assert.Null(q1.Model.SelectedColumns);
+        Assert.Equal(new[] { "Id", "Name" }, q2.Model.SelectedColumns);
+    }
+
+    [Fact]
+    public void ExecutionMethods_ThrowNotImplementedException()
+    {
+        var query = new Query<UserEntity>(_db);
+
+        Assert.Throws<NotImplementedException>(() => query.List());
+        Assert.ThrowsAsync<NotImplementedException>(() => query.ListAsync());
+        Assert.Throws<NotImplementedException>(() => query.First());
+        Assert.ThrowsAsync<NotImplementedException>(() => query.FirstAsync());
+        Assert.Throws<NotImplementedException>(() => query.FirstOrDefault());
+        Assert.ThrowsAsync<NotImplementedException>(() => query.FirstOrDefaultAsync());
+        Assert.Throws<NotImplementedException>(() => query.Single());
+        Assert.ThrowsAsync<NotImplementedException>(() => query.SingleAsync());
+        Assert.Throws<NotImplementedException>(() => query.Count());
+        Assert.ThrowsAsync<NotImplementedException>(() => query.CountAsync());
+        Assert.Throws<NotImplementedException>(() => query.Exists());
+        Assert.ThrowsAsync<NotImplementedException>(() => query.ExistsAsync());
+    }
+}
