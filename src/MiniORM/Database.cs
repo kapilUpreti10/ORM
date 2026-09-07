@@ -117,7 +117,7 @@ public class Database : IDatabase
     public virtual IQuery<T> Query<T>() where T : class
     {
         EnsureNotDisposed();
-        throw new NotImplementedException("Query execution is planned for Phase 4.");
+        return new Query<T>(this);
     }
 
     /// <inheritdoc />
