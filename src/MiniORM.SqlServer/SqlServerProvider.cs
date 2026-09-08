@@ -20,8 +20,18 @@ public sealed class SqlServerProvider : ISqlProvider
     /// <inheritdoc />
     public string QuoteIdentifier(string identifier)
     {
-        IdentifierValidator.ValidateSimpleIdentifier(identifier);
-        return $"[{identifier}]";
+        if (string.IsNullOrWhiteSpace(identifier))
+        {
+            throw new Exceptions.QueryException("SQL identifier cannot be empty.");
+        }
+
+        var parts = identifier.Split('.');
+        foreach (var part in parts)
+        {
+            IdentifierValidator.ValidateSimpleIdentifier(part);
+        }
+
+        return string.Join(".", parts.Select(p => $"[{p}]"));
     }
 
     /// <inheritdoc />
