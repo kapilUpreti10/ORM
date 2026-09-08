@@ -722,11 +722,11 @@ Phase 4 — Query Builder
 
 Phase 5 — SQL Generation
 
-- [ ] SqlGenerator
-- [ ] SELECT generation
-- [ ] Safe identifier quoting
-- [ ] Parameter handling
-- [ ] Pagination SQL
+- [x] SqlGenerator
+- [x] SELECT generation
+- [x] Safe identifier quoting
+- [x] Parameter handling
+- [x] Pagination SQL
 
 Phase 6 — Materialization
 
