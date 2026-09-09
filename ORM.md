@@ -730,10 +730,10 @@ Phase 5 — SQL Generation
 
 Phase 6 — Materialization
 
-- [ ] Materializer<T> interface
-- [ ] Reflection-based materializer
-- [ ] Type conversion
-- [ ] Null handling
+- [x] Materializer<T> interface
+- [x] Reflection-based materializer
+- [x] Type conversion
+- [x] Null handling
 
 Phase 7 — Query Execution
 
