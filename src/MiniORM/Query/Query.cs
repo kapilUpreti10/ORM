@@ -1,3 +1,5 @@
+using MiniORM.Exceptions;
+
 namespace MiniORM.Query;
 
 /// <summary>
@@ -75,75 +77,88 @@ public class Query<T> : IQuery<T> where T : class
         return new Query<T>(_database, updatedModel, _queryBuilder);
     }
 
+    /// <summary>
+    /// Gets the query executor from the underlying database instance.
+    /// </summary>
+    private QueryExecutor GetExecutor()
+    {
+        if (_database is not Database db)
+        {
+            throw new QueryException("Query execution requires a Database instance. Use Database.Query<T>() to create executable queries.");
+        }
+
+        return db.Executor;
+    }
+
     /// <inheritdoc />
     public IReadOnlyList<T> List()
     {
-        throw new NotImplementedException("Query execution (List) will be implemented in Phase 7.");
+        return GetExecutor().ExecuteList<T>(_model);
     }
 
     /// <inheritdoc />
     public Task<IReadOnlyList<T>> ListAsync(CancellationToken cancellationToken = default)
     {
-        throw new NotImplementedException("Query execution (ListAsync) will be implemented in Phase 7.");
+        return GetExecutor().ExecuteListAsync<T>(_model, cancellationToken);
     }
 
     /// <inheritdoc />
     public T First()
     {
-        throw new NotImplementedException("Query execution (First) will be implemented in Phase 7.");
+        return GetExecutor().ExecuteFirst<T>(_model);
     }
 
     /// <inheritdoc />
     public Task<T> FirstAsync(CancellationToken cancellationToken = default)
     {
-        throw new NotImplementedException("Query execution (FirstAsync) will be implemented in Phase 7.");
+        return GetExecutor().ExecuteFirstAsync<T>(_model, cancellationToken);
     }
 
     /// <inheritdoc />
     public T? FirstOrDefault()
     {
-        throw new NotImplementedException("Query execution (FirstOrDefault) will be implemented in Phase 7.");
+        return GetExecutor().ExecuteFirstOrDefault<T>(_model);
     }
 
     /// <inheritdoc />
     public Task<T?> FirstOrDefaultAsync(CancellationToken cancellationToken = default)
     {
-        throw new NotImplementedException("Query execution (FirstOrDefaultAsync) will be implemented in Phase 7.");
+        return GetExecutor().ExecuteFirstOrDefaultAsync<T>(_model, cancellationToken);
     }
 
     /// <inheritdoc />
     public T Single()
     {
-        throw new NotImplementedException("Query execution (Single) will be implemented in Phase 7.");
+        return GetExecutor().ExecuteSingle<T>(_model);
     }
 
     /// <inheritdoc />
     public Task<T> SingleAsync(CancellationToken cancellationToken = default)
     {
-        throw new NotImplementedException("Query execution (SingleAsync) will be implemented in Phase 7.");
+        return GetExecutor().ExecuteSingleAsync<T>(_model, cancellationToken);
     }
 
     /// <inheritdoc />
     public int Count()
     {
-        throw new NotImplementedException("Query execution (Count) will be implemented in Phase 7.");
+        return GetExecutor().ExecuteCount<T>(_model);
     }
 
     /// <inheritdoc />
     public Task<int> CountAsync(CancellationToken cancellationToken = default)
     {
-        throw new NotImplementedException("Query execution (CountAsync) will be implemented in Phase 7.");
+        return GetExecutor().ExecuteCountAsync<T>(_model, cancellationToken);
     }
 
     /// <inheritdoc />
     public bool Exists()
     {
-        throw new NotImplementedException("Query execution (Exists) will be implemented in Phase 7.");
+        return GetExecutor().ExecuteExists<T>(_model);
     }
 
     /// <inheritdoc />
     public Task<bool> ExistsAsync(CancellationToken cancellationToken = default)
     {
-        throw new NotImplementedException("Query execution (ExistsAsync) will be implemented in Phase 7.");
+        return GetExecutor().ExecuteExistsAsync<T>(_model, cancellationToken);
     }
 }

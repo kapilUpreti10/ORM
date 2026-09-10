@@ -38,4 +38,16 @@ public class QueryException : OrmException
         : base(message, innerException)
     {
     }
+
+    /// <summary>
+    /// Creates a new QueryException with the specified message, query text, and inner exception.
+    /// </summary>
+    /// <param name="message">The error message.</param>
+    /// <param name="queryText">The query text that caused the error.</param>
+    /// <param name="innerException">The inner exception.</param>
+    public QueryException(string message, string queryText, Exception innerException)
+        : base(message, innerException)
+    {
+        QueryText = queryText;
+    }
 }

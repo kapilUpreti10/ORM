@@ -19,6 +19,7 @@ public class Database : IDatabase
     private DbTransaction? _currentTransaction;
     private readonly bool _ownsConnection;
     private bool _disposed;
+    private QueryExecutor? _executor;
 
     /// <summary>
     /// Gets the SQL provider dialect associated with this database instance.
@@ -34,6 +35,11 @@ public class Database : IDatabase
     /// Gets the active transaction associated with this database instance, if any.
     /// </summary>
     public DbTransaction? CurrentTransaction => _currentTransaction;
+
+    /// <summary>
+    /// Gets the query executor responsible for running queries against the database.
+    /// </summary>
+    internal QueryExecutor Executor => _executor ??= new QueryExecutor(this);
 
     /// <summary>
     /// Initializes a new instance of the <see cref="Database"/> class with a connection string and provider.

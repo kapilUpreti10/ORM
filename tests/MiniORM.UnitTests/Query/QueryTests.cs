@@ -1,4 +1,5 @@
 using System.Data.Common;
+using MiniORM.Exceptions;
 using Xunit;
 using MiniORM.Providers;
 using MiniORM.Query;
@@ -110,21 +111,21 @@ public class QueryTests
     }
 
     [Fact]
-    public void ExecutionMethods_ThrowNotImplementedException()
+    public void ExecutionMethods_ThrowQueryException_WhenNotDatabaseInstance()
     {
         var query = new Query<UserEntity>(_db);
 
-        Assert.Throws<NotImplementedException>(() => query.List());
-        Assert.ThrowsAsync<NotImplementedException>(() => query.ListAsync());
-        Assert.Throws<NotImplementedException>(() => query.First());
-        Assert.ThrowsAsync<NotImplementedException>(() => query.FirstAsync());
-        Assert.Throws<NotImplementedException>(() => query.FirstOrDefault());
-        Assert.ThrowsAsync<NotImplementedException>(() => query.FirstOrDefaultAsync());
-        Assert.Throws<NotImplementedException>(() => query.Single());
-        Assert.ThrowsAsync<NotImplementedException>(() => query.SingleAsync());
-        Assert.Throws<NotImplementedException>(() => query.Count());
-        Assert.ThrowsAsync<NotImplementedException>(() => query.CountAsync());
-        Assert.Throws<NotImplementedException>(() => query.Exists());
-        Assert.ThrowsAsync<NotImplementedException>(() => query.ExistsAsync());
+        Assert.Throws<QueryException>(() => query.List());
+        Assert.ThrowsAsync<QueryException>(() => query.ListAsync());
+        Assert.Throws<QueryException>(() => query.First());
+        Assert.ThrowsAsync<QueryException>(() => query.FirstAsync());
+        Assert.Throws<QueryException>(() => query.FirstOrDefault());
+        Assert.ThrowsAsync<QueryException>(() => query.FirstOrDefaultAsync());
+        Assert.Throws<QueryException>(() => query.Single());
+        Assert.ThrowsAsync<QueryException>(() => query.SingleAsync());
+        Assert.Throws<QueryException>(() => query.Count());
+        Assert.ThrowsAsync<QueryException>(() => query.CountAsync());
+        Assert.Throws<QueryException>(() => query.Exists());
+        Assert.ThrowsAsync<QueryException>(() => query.ExistsAsync());
     }
 }
