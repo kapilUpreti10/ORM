@@ -98,6 +98,21 @@ public interface IQuery<T> where T : class
     Task<T> SingleAsync(CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Executes the query and returns exactly one matching entity, or default if none found.
+    /// Throws if more than one result is found.
+    /// </summary>
+    /// <returns>The single matching entity, or null.</returns>
+    T? SingleOrDefault();
+
+    /// <summary>
+    /// Executes the query and returns exactly one matching entity, or default if none found (async).
+    /// Throws if more than one result is found.
+    /// </summary>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>The single matching entity, or null.</returns>
+    Task<T?> SingleOrDefaultAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Executes the query and returns the count of matching rows.
     /// </summary>
     /// <returns>Number of matching rows.</returns>

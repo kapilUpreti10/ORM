@@ -139,6 +139,18 @@ public class Query<T> : IQuery<T> where T : class
     }
 
     /// <inheritdoc />
+    public T? SingleOrDefault()
+    {
+        return GetExecutor().ExecuteSingleOrDefault<T>(_model);
+    }
+
+    /// <inheritdoc />
+    public Task<T?> SingleOrDefaultAsync(CancellationToken cancellationToken = default)
+    {
+        return GetExecutor().ExecuteSingleOrDefaultAsync<T>(_model, cancellationToken);
+    }
+
+    /// <inheritdoc />
     public int Count()
     {
         return GetExecutor().ExecuteCount<T>(_model);

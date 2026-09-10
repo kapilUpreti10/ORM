@@ -1,5 +1,6 @@
 using System.Data;
 using System.Data.Common;
+using System.Diagnostics.CodeAnalysis;
 using MiniORM.Exceptions;
 using MiniORM.Query;
 using MiniORM.UnitTests.Execution;
@@ -18,7 +19,15 @@ public class QueryExecutorErrorHandlingTests
 
     private class ThrowingCommand : DbCommand
     {
-        public override string? CommandText { get; set; }
+        private string _commandText = string.Empty;
+
+        [AllowNull]
+        public override string CommandText
+        {
+            get => _commandText;
+            set => _commandText = value ?? string.Empty;
+        }
+
         public override int CommandTimeout { get; set; }
         public override CommandType CommandType { get; set; }
         public override bool DesignTimeVisible { get; set; }
@@ -38,7 +47,14 @@ public class QueryExecutorErrorHandlingTests
     private class ThrowingConnection : DbConnection
     {
         private ConnectionState _state = ConnectionState.Open;
-        public override string? ConnectionString { get; set; }
+        private string _connectionString = string.Empty;
+
+        [AllowNull]
+        public override string ConnectionString
+        {
+            get => _connectionString;
+            set => _connectionString = value ?? string.Empty;
+        }
         public override string Database => "Throwing";
         public override string DataSource => "InMemory";
         public override string ServerVersion => "1.0";

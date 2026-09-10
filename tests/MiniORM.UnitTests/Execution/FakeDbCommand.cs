@@ -153,22 +153,22 @@ internal sealed partial class FakeDbCommand : DbCommand
 
     private DataRow[] ApplyOffsetFetch(DataRow[] rows)
     {
+        var offsetMatch = OffsetRegex().Match(_commandText);
+        var skip = offsetMatch.Success ? int.Parse(offsetMatch.Groups[1].Value) : 0;
+
         var fetchMatch = FetchRegex().Match(_commandText);
-        if (!fetchMatch.Success)
+        if (fetchMatch.Success)
         {
-            return rows;
+            var take = int.Parse(fetchMatch.Groups[1].Value);
+            return rows.Skip(skip).Take(take).ToArray();
         }
 
-        var take = int.Parse(fetchMatch.Groups[1].Value);
-        var skip = 0;
-
-        var offsetMatch = OffsetRegex().Match(_commandText);
         if (offsetMatch.Success)
         {
-            skip = int.Parse(offsetMatch.Groups[1].Value);
+            return rows.Skip(skip).ToArray();
         }
 
-        return rows.Skip(skip).Take(take).ToArray();
+        return rows;
     }
 
     private string ConvertToFilterExpression(string whereClause)

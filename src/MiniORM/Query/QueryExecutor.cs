@@ -141,6 +141,40 @@ internal sealed class QueryExecutor
     }
 
     /// <summary>
+    /// Executes a query and returns exactly one entity. Returns default (null) if no results,
+    /// or throws if more than one result found.
+    /// </summary>
+    public T? ExecuteSingleOrDefault<T>(QueryModel model) where T : class
+    {
+        var limitedModel = model.WithTake(2);
+        var results = ExecuteList<T>(limitedModel);
+
+        return results.Count switch
+        {
+            0 => default,
+            1 => results[0],
+            _ => throw new InvalidOperationException("Sequence contains more than one element.")
+        };
+    }
+
+    /// <summary>
+    /// Executes a query asynchronously and returns exactly one entity. Returns default (null) if
+    /// no results, or throws if more than one result found.
+    /// </summary>
+    public async Task<T?> ExecuteSingleOrDefaultAsync<T>(QueryModel model, CancellationToken cancellationToken = default) where T : class
+    {
+        var limitedModel = model.WithTake(2);
+        var results = await ExecuteListAsync<T>(limitedModel, cancellationToken).ConfigureAwait(false);
+
+        return results.Count switch
+        {
+            0 => default,
+            1 => results[0],
+            _ => throw new InvalidOperationException("Sequence contains more than one element.")
+        };
+    }
+
+    /// <summary>
     /// Executes a count query and returns the number of matching rows.
     /// </summary>
     public int ExecuteCount<T>(QueryModel model) where T : class

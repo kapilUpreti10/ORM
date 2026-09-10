@@ -46,6 +46,8 @@ internal sealed class FakeDbProvider : ISqlProvider
             sql += $" ORDER BY {orderByClause}";
         if (take.HasValue)
             sql += $" OFFSET {skip.GetValueOrDefault()} ROWS FETCH NEXT {take.Value} ROWS ONLY";
+        else if (skip.GetValueOrDefault() > 0)
+            sql += $" OFFSET {skip.GetValueOrDefault()} ROWS";
         return sql;
     }
 
