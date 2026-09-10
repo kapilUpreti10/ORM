@@ -8,10 +8,10 @@ namespace MiniORM.UnitTests.Execution;
 /// </summary>
 internal sealed class FakeDbTransaction : DbTransaction
 {
-    private readonly FakeDbConnection _connection;
+    private readonly DbConnection _connection;
     private IsolationLevel _isolationLevel = IsolationLevel.ReadCommitted;
 
-    public FakeDbTransaction(FakeDbConnection connection)
+    public FakeDbTransaction(DbConnection connection)
     {
         _connection = connection;
     }
