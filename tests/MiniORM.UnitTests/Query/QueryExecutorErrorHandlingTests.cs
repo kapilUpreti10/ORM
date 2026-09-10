@@ -18,7 +18,7 @@ public class QueryExecutorErrorHandlingTests
 
     private class ThrowingCommand : DbCommand
     {
-        public override string CommandText { get; set; } = string.Empty;
+        public override string? CommandText { get; set; }
         public override int CommandTimeout { get; set; }
         public override CommandType CommandType { get; set; }
         public override bool DesignTimeVisible { get; set; }
@@ -38,7 +38,7 @@ public class QueryExecutorErrorHandlingTests
     private class ThrowingConnection : DbConnection
     {
         private ConnectionState _state = ConnectionState.Open;
-        public override string ConnectionString { get; set; } = string.Empty;
+        public override string? ConnectionString { get; set; }
         public override string Database => "Throwing";
         public override string DataSource => "InMemory";
         public override string ServerVersion => "1.0";
