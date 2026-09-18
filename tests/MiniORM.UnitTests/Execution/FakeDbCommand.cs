@@ -6,8 +6,8 @@ using System.Text.RegularExpressions;
 namespace MiniORM.UnitTests.Execution;
 
 /// <summary>
-/// Fake DbCommand that parses basic SQL (WHERE, ORDER BY, OFFSET/FETCH, COUNT, EXISTS)
-/// and applies it against an in-memory DataTable.
+/// Fake DbCommand that parses basic SQL (SELECT, WHERE, ORDER BY, OFFSET/FETCH, COUNT,
+/// EXISTS, INSERT, UPDATE, DELETE) and applies it against an in-memory DataTable.
 /// </summary>
 internal sealed partial class FakeDbCommand : DbCommand
 {
@@ -39,11 +39,38 @@ internal sealed partial class FakeDbCommand : DbCommand
 
     public override void Cancel() { }
     public override void Prepare() { }
-    public override int ExecuteNonQuery() => 0;
+
+    public override int ExecuteNonQuery()
+    {
+        var text = _commandText.ToUpperInvariant();
+
+        if (text.Contains("DELETE"))
+        {
+            return ExecuteDelete();
+        }
+
+        if (text.Contains("UPDATE"))
+        {
+            return ExecuteUpdate();
+        }
+
+        if (text.Contains("INSERT"))
+        {
+            ExecuteInsertAndGetIdentity();
+            return 1;
+        }
+
+        return 0;
+    }
 
     public override object? ExecuteScalar()
     {
         var text = _commandText.ToUpperInvariant();
+
+        if (text.Contains("INSERT"))
+        {
+            return ExecuteInsertAndGetIdentity();
+        }
 
         if (text.Contains("COUNT(*)"))
         {
@@ -56,6 +83,140 @@ internal sealed partial class FakeDbCommand : DbCommand
         }
 
         return null;
+    }
+
+    private object? ExecuteInsertAndGetIdentity()
+    {
+        var match = InsertColumnsValuesRegex().Match(_commandText);
+        if (!match.Success)
+        {
+            return null;
+        }
+
+        var columns = match.Groups[1].Value
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(c => c.Trim().Trim('[', ']'))
+            .ToList();
+        var values = match.Groups[2].Value
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(v => v.Trim())
+            .ToList();
+
+        var row = _dataTable.NewRow();
+        for (int i = 0; i < columns.Count && i < values.Count; i++)
+        {
+            var column = _dataTable.Columns[columns[i]];
+            if (column is null)
+            {
+                continue;
+            }
+
+            row[column] = ConvertParamValue(GetParameterValue(values[i]), column.DataType);
+        }
+
+        // Identity column is the table column not present in the insertion list.
+        object? identity = null;
+        var identityColumn = _dataTable.Columns.Cast<DataColumn>()
+            .FirstOrDefault(c => !columns.Contains(c.ColumnName, StringComparer.OrdinalIgnoreCase));
+
+        if (identityColumn is not null)
+        {
+            int maxValue = 0;
+            foreach (DataRow existingRow in _dataTable.Rows)
+            {
+                var current = existingRow[identityColumn];
+                if (current is not null && current != DBNull.Value)
+                {
+                    maxValue = Math.Max(maxValue, Convert.ToInt32(current));
+                }
+            }
+
+            identity = maxValue + 1;
+            row[identityColumn] = identity;
+        }
+
+        _dataTable.Rows.Add(row);
+        _dataTable.AcceptChanges();
+        return identity;
+    }
+
+    private int ExecuteUpdate()
+    {
+        var rows = ApplyWhereClause();
+        var assignments = ParseSetAssignments();
+
+        foreach (var row in rows)
+        {
+            foreach (var (column, paramName) in assignments)
+            {
+                var dataColumn = _dataTable.Columns[column];
+                if (dataColumn is null)
+                {
+                    continue;
+                }
+
+                row[dataColumn] = ConvertParamValue(GetParameterValue(paramName), dataColumn.DataType);
+            }
+        }
+
+        _dataTable.AcceptChanges();
+        return rows.Length;
+    }
+
+    private int ExecuteDelete()
+    {
+        var rows = ApplyWhereClause();
+        foreach (var row in rows)
+        {
+            row.Delete();
+        }
+
+        _dataTable.AcceptChanges();
+        return rows.Length;
+    }
+
+    private List<(string Column, string ParamName)> ParseSetAssignments()
+    {
+        var setMatch = SetClauseRegex().Match(_commandText);
+        if (!setMatch.Success)
+        {
+            return new List<(string, string)>();
+        }
+
+        var assignments = new List<(string, string)>();
+        var parts = setMatch.Groups[1].Value
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+        foreach (var part in parts)
+        {
+            var comparison = ComparisonRegex().Match(part);
+            if (!comparison.Success)
+            {
+                continue;
+            }
+
+            var column = comparison.Groups[1].Value.Trim().Trim('[', ']');
+            var paramName = comparison.Groups[3].Value.Trim();
+            assignments.Add((column, paramName));
+        }
+
+        return assignments;
+    }
+
+    private static object ConvertParamValue(object? value, Type dataType)
+    {
+        if (value is null || value is DBNull)
+        {
+            return DBNull.Value;
+        }
+
+        var underlyingType = Nullable.GetUnderlyingType(dataType) ?? dataType;
+        if (underlyingType.IsInstanceOfType(value))
+        {
+            return value;
+        }
+
+        return Convert.ChangeType(value, underlyingType);
     }
 
     protected override DbDataReader ExecuteDbDataReader(CommandBehavior behavior)
@@ -276,4 +437,10 @@ internal sealed partial class FakeDbCommand : DbCommand
 
     [GeneratedRegex(@"^(.+?)\s*(=|<>|!=|>=|<=|>|<)\s*(.+)$", RegexOptions.Compiled)]
     private static partial Regex ComparisonRegex();
+
+    [GeneratedRegex(@"INSERT\s+INTO\s+[^\s]+\s*\((.+?)\)\s*VALUES\s*\((.+?)\)", RegexOptions.IgnoreCase | RegexOptions.Compiled)]
+    private static partial Regex InsertColumnsValuesRegex();
+
+    [GeneratedRegex(@"SET\s+(.+?)\s+WHERE\s+", RegexOptions.IgnoreCase | RegexOptions.Compiled)]
+    private static partial Regex SetClauseRegex();
 }

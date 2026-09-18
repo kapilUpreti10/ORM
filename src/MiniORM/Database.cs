@@ -1,9 +1,13 @@
 using System.Data;
 using System.Data.Common;
+using System.Diagnostics;
 using MiniORM.Exceptions;
 using MiniORM.Logging;
+using MiniORM.Materialization;
+using MiniORM.Metadata;
 using MiniORM.Providers;
 using MiniORM.Query;
+using MiniORM.Sql;
 using MiniORM.Transactions;
 
 namespace MiniORM;
@@ -130,70 +134,476 @@ public class Database : IDatabase
     public virtual T? Get<T>(object id) where T : class
     {
         EnsureNotDisposed();
-        throw new NotImplementedException("Get by ID is planned for Phase 8.");
+        if (id is null)
+        {
+            throw new ArgumentNullException(nameof(id));
+        }
+
+        var metadata = MetadataCache.Get<T>();
+        EnsureKeyDefined(metadata);
+
+        var sql = Provider.GenerateSelect(
+            GetQualifiedTableName(metadata),
+            metadata.GetColumnNames().ToList(),
+            BuildKeyWhereClause(metadata));
+
+        var parameters = new[]
+        {
+            ParameterBuilder.CreateParameter(Provider, metadata.KeyProperty!.PropertyName, id)
+        };
+
+        var stopwatch = Stopwatch.StartNew();
+        try
+        {
+            using var command = CreateCrudCommand(parameters);
+            command.CommandText = sql;
+
+            using var reader = command.ExecuteReader();
+            var results = MaterializerCache.Get<T>().MaterializeAll(reader, metadata);
+            stopwatch.Stop();
+
+            Logger.Log(new LogEntry(
+                $"Fetched entity of type '{typeof(T).Name}' by key from table '{metadata.TableName}'.",
+                sql,
+                ExtractParameterValues(parameters),
+                stopwatch.ElapsedMilliseconds));
+
+            return results.Count > 0 ? results[0] : default;
+        }
+        catch (Exception ex) when (ex is not OrmException)
+        {
+            stopwatch.Stop();
+            Logger.Log(new LogEntry(
+                $"Get by key failed: {ex.Message}",
+                sql,
+                ExtractParameterValues(parameters),
+                stopwatch.ElapsedMilliseconds));
+
+            throw new DatabaseException(
+                $"Failed to load entity of type '{typeof(T).Name}' from table '{metadata.TableName}'. Key value: '{id}'.",
+                sql,
+                ex);
+        }
     }
 
     /// <inheritdoc />
-    public virtual Task<T?> GetAsync<T>(object id, CancellationToken cancellationToken = default) where T : class
+    public virtual async Task<T?> GetAsync<T>(object id, CancellationToken cancellationToken = default) where T : class
     {
         EnsureNotDisposed();
-        throw new NotImplementedException("Get by ID async is planned for Phase 8.");
+        if (id is null)
+        {
+            throw new ArgumentNullException(nameof(id));
+        }
+
+        var metadata = MetadataCache.Get<T>();
+        EnsureKeyDefined(metadata);
+
+        var sql = Provider.GenerateSelect(
+            GetQualifiedTableName(metadata),
+            metadata.GetColumnNames().ToList(),
+            BuildKeyWhereClause(metadata));
+
+        var parameters = new[]
+        {
+            ParameterBuilder.CreateParameter(Provider, metadata.KeyProperty!.PropertyName, id)
+        };
+
+        var stopwatch = Stopwatch.StartNew();
+        try
+        {
+            using var command = await CreateCrudCommandAsync(parameters, cancellationToken).ConfigureAwait(false);
+            command.CommandText = sql;
+
+            using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+            var results = MaterializerCache.Get<T>().MaterializeAll(reader, metadata);
+            stopwatch.Stop();
+
+            Logger.Log(new LogEntry(
+                $"Fetched entity of type '{typeof(T).Name}' by key from table '{metadata.TableName}' asynchronously.",
+                sql,
+                ExtractParameterValues(parameters),
+                stopwatch.ElapsedMilliseconds));
+
+            return results.Count > 0 ? results[0] : default;
+        }
+        catch (Exception ex) when (ex is not OrmException)
+        {
+            stopwatch.Stop();
+            Logger.Log(new LogEntry(
+                $"Async get by key failed: {ex.Message}",
+                sql,
+                ExtractParameterValues(parameters),
+                stopwatch.ElapsedMilliseconds));
+
+            throw new DatabaseException(
+                $"Failed to load entity of type '{typeof(T).Name}' from table '{metadata.TableName}'. Key value: '{id}'.",
+                sql,
+                ex);
+        }
     }
 
     /// <inheritdoc />
     public virtual void Insert<T>(T entity) where T : class
     {
         EnsureNotDisposed();
-        throw new NotImplementedException("Insert operation is planned for Phase 8.");
+        if (entity is null)
+        {
+            throw new ArgumentNullException(nameof(entity));
+        }
+
+        var metadata = MetadataCache.Get<T>();
+        var insertableProperties = metadata.Properties.Where(p => !p.IsAutoGenerated).ToList();
+
+        if (insertableProperties.Count == 0)
+        {
+            throw new MappingException($"Entity '{typeof(T).Name}' has no properties available for insertion.");
+        }
+
+        var parameterNames = insertableProperties
+            .Select(p => ParameterBuilder.FormatParameterName(Provider, p.PropertyName))
+            .ToList();
+        var parameters = insertableProperties
+            .Select(p => ParameterBuilder.CreateParameter(Provider, p.PropertyName, p.GetValue(entity)))
+            .ToList();
+
+        var identityColumn = metadata.KeyProperty is { IsAutoGenerated: true }
+            ? metadata.KeyProperty.ColumnName
+            : null;
+
+        var sql = Provider.GenerateInsert(
+            GetQualifiedTableName(metadata),
+            insertableProperties.Select(p => p.ColumnName).ToList(),
+            parameterNames,
+            identityColumn);
+
+        var stopwatch = Stopwatch.StartNew();
+        try
+        {
+            using var command = CreateCrudCommand(parameters);
+            command.CommandText = sql;
+
+            var identityValue = command.ExecuteScalar();
+            stopwatch.Stop();
+
+            Logger.Log(new LogEntry(
+                $"Inserted entity of type '{typeof(T).Name}' into table '{metadata.TableName}'.",
+                sql,
+                ExtractParameterValues(parameters),
+                stopwatch.ElapsedMilliseconds));
+
+            if (identityValue is not null && identityValue != DBNull.Value && metadata.KeyProperty is not null)
+            {
+                var converted = ValueConverter.ConvertValue(identityValue, metadata.KeyProperty.PropertyType);
+                metadata.KeyProperty.SetValue(entity, converted);
+            }
+        }
+        catch (Exception ex) when (ex is not OrmException)
+        {
+            stopwatch.Stop();
+            Logger.Log(new LogEntry(
+                $"Insert failed: {ex.Message}",
+                sql,
+                ExtractParameterValues(parameters),
+                stopwatch.ElapsedMilliseconds));
+
+            throw new DatabaseException(
+                $"Failed to insert entity of type '{typeof(T).Name}' into table '{metadata.TableName}'.",
+                sql,
+                ex);
+        }
     }
 
     /// <inheritdoc />
-    public virtual Task InsertAsync<T>(T entity, CancellationToken cancellationToken = default) where T : class
+    public virtual async Task InsertAsync<T>(T entity, CancellationToken cancellationToken = default) where T : class
     {
         EnsureNotDisposed();
-        throw new NotImplementedException("Insert async operation is planned for Phase 8.");
+        if (entity is null)
+        {
+            throw new ArgumentNullException(nameof(entity));
+        }
+
+        var metadata = MetadataCache.Get<T>();
+        var insertableProperties = metadata.Properties.Where(p => !p.IsAutoGenerated).ToList();
+
+        if (insertableProperties.Count == 0)
+        {
+            throw new MappingException($"Entity '{typeof(T).Name}' has no properties available for insertion.");
+        }
+
+        var parameterNames = insertableProperties
+            .Select(p => ParameterBuilder.FormatParameterName(Provider, p.PropertyName))
+            .ToList();
+        var parameters = insertableProperties
+            .Select(p => ParameterBuilder.CreateParameter(Provider, p.PropertyName, p.GetValue(entity)))
+            .ToList();
+
+        var identityColumn = metadata.KeyProperty is { IsAutoGenerated: true }
+            ? metadata.KeyProperty.ColumnName
+            : null;
+
+        var sql = Provider.GenerateInsert(
+            GetQualifiedTableName(metadata),
+            insertableProperties.Select(p => p.ColumnName).ToList(),
+            parameterNames,
+            identityColumn);
+
+        var stopwatch = Stopwatch.StartNew();
+        try
+        {
+            using var command = await CreateCrudCommandAsync(parameters, cancellationToken).ConfigureAwait(false);
+            command.CommandText = sql;
+
+            var identityValue = await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false);
+            stopwatch.Stop();
+
+            Logger.Log(new LogEntry(
+                $"Inserted entity of type '{typeof(T).Name}' into table '{metadata.TableName}' asynchronously.",
+                sql,
+                ExtractParameterValues(parameters),
+                stopwatch.ElapsedMilliseconds));
+
+            if (identityValue is not null && identityValue != DBNull.Value && metadata.KeyProperty is not null)
+            {
+                var converted = ValueConverter.ConvertValue(identityValue, metadata.KeyProperty.PropertyType);
+                metadata.KeyProperty.SetValue(entity, converted);
+            }
+        }
+        catch (Exception ex) when (ex is not OrmException)
+        {
+            stopwatch.Stop();
+            Logger.Log(new LogEntry(
+                $"Async insert failed: {ex.Message}",
+                sql,
+                ExtractParameterValues(parameters),
+                stopwatch.ElapsedMilliseconds));
+
+            throw new DatabaseException(
+                $"Failed to insert entity of type '{typeof(T).Name}' into table '{metadata.TableName}'.",
+                sql,
+                ex);
+        }
     }
 
     /// <inheritdoc />
     public virtual bool Update<T>(T entity) where T : class
     {
         EnsureNotDisposed();
-        throw new NotImplementedException("Update operation is planned for Phase 8.");
+        if (entity is null)
+        {
+            throw new ArgumentNullException(nameof(entity));
+        }
+
+        var metadata = MetadataCache.Get<T>();
+        EnsureKeyDefined(metadata);
+
+        if (metadata.NonKeyProperties.Count == 0)
+        {
+            throw new MappingException($"Entity '{typeof(T).Name}' has no non-key properties available for update.");
+        }
+
+        var setColumns = metadata.NonKeyProperties.Select(p => p.ColumnName).ToList();
+        var parameterNames = metadata.NonKeyProperties
+            .Select(p => ParameterBuilder.FormatParameterName(Provider, p.PropertyName))
+            .ToList();
+        var keyParameterName = ParameterBuilder.FormatParameterName(Provider, metadata.KeyProperty!.PropertyName);
+
+        var sql = Provider.GenerateUpdate(
+            GetQualifiedTableName(metadata),
+            setColumns,
+            parameterNames,
+            BuildKeyWhereClause(metadata),
+            metadata.KeyProperty.ColumnName,
+            keyParameterName);
+
+        var parameters = new List<DbParameter>(metadata.NonKeyProperties.Count + 1);
+        parameters.AddRange(metadata.NonKeyProperties
+            .Select(p => ParameterBuilder.CreateParameter(Provider, p.PropertyName, p.GetValue(entity))));
+        parameters.Add(ParameterBuilder.CreateParameter(
+            Provider,
+            metadata.KeyProperty.PropertyName,
+            metadata.KeyProperty.GetValue(entity)));
+
+        var stopwatch = Stopwatch.StartNew();
+        try
+        {
+            using var command = CreateCrudCommand(parameters);
+            command.CommandText = sql;
+
+            var affectedRows = command.ExecuteNonQuery();
+            stopwatch.Stop();
+
+            Logger.Log(new LogEntry(
+                $"Updated entity of type '{typeof(T).Name}' in table '{metadata.TableName}'. Affected rows: {affectedRows}.",
+                sql,
+                ExtractParameterValues(parameters),
+                stopwatch.ElapsedMilliseconds));
+
+            return affectedRows > 0;
+        }
+        catch (Exception ex) when (ex is not OrmException)
+        {
+            stopwatch.Stop();
+            Logger.Log(new LogEntry(
+                $"Update failed: {ex.Message}",
+                sql,
+                ExtractParameterValues(parameters),
+                stopwatch.ElapsedMilliseconds));
+
+            throw new DatabaseException(
+                $"Failed to update entity of type '{typeof(T).Name}' in table '{metadata.TableName}'. Key value: '{metadata.KeyProperty.GetValue(entity)}'.",
+                sql,
+                ex);
+        }
     }
 
     /// <inheritdoc />
-    public virtual Task<bool> UpdateAsync<T>(T entity, CancellationToken cancellationToken = default) where T : class
+    public virtual async Task<bool> UpdateAsync<T>(T entity, CancellationToken cancellationToken = default) where T : class
     {
         EnsureNotDisposed();
-        throw new NotImplementedException("Update async operation is planned for Phase 8.");
+        if (entity is null)
+        {
+            throw new ArgumentNullException(nameof(entity));
+        }
+
+        var metadata = MetadataCache.Get<T>();
+        EnsureKeyDefined(metadata);
+
+        if (metadata.NonKeyProperties.Count == 0)
+        {
+            throw new MappingException($"Entity '{typeof(T).Name}' has no non-key properties available for update.");
+        }
+
+        var setColumns = metadata.NonKeyProperties.Select(p => p.ColumnName).ToList();
+        var parameterNames = metadata.NonKeyProperties
+            .Select(p => ParameterBuilder.FormatParameterName(Provider, p.PropertyName))
+            .ToList();
+        var keyParameterName = ParameterBuilder.FormatParameterName(Provider, metadata.KeyProperty!.PropertyName);
+
+        var sql = Provider.GenerateUpdate(
+            GetQualifiedTableName(metadata),
+            setColumns,
+            parameterNames,
+            BuildKeyWhereClause(metadata),
+            metadata.KeyProperty.ColumnName,
+            keyParameterName);
+
+        var parameters = new List<DbParameter>(metadata.NonKeyProperties.Count + 1);
+        parameters.AddRange(metadata.NonKeyProperties
+            .Select(p => ParameterBuilder.CreateParameter(Provider, p.PropertyName, p.GetValue(entity))));
+        parameters.Add(ParameterBuilder.CreateParameter(
+            Provider,
+            metadata.KeyProperty.PropertyName,
+            metadata.KeyProperty.GetValue(entity)));
+
+        var stopwatch = Stopwatch.StartNew();
+        try
+        {
+            using var command = await CreateCrudCommandAsync(parameters, cancellationToken).ConfigureAwait(false);
+            command.CommandText = sql;
+
+            var affectedRows = await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            stopwatch.Stop();
+
+            Logger.Log(new LogEntry(
+                $"Updated entity of type '{typeof(T).Name}' in table '{metadata.TableName}' asynchronously. Affected rows: {affectedRows}.",
+                sql,
+                ExtractParameterValues(parameters),
+                stopwatch.ElapsedMilliseconds));
+
+            return affectedRows > 0;
+        }
+        catch (Exception ex) when (ex is not OrmException)
+        {
+            stopwatch.Stop();
+            Logger.Log(new LogEntry(
+                $"Async update failed: {ex.Message}",
+                sql,
+                ExtractParameterValues(parameters),
+                stopwatch.ElapsedMilliseconds));
+
+            throw new DatabaseException(
+                $"Failed to update entity of type '{typeof(T).Name}' in table '{metadata.TableName}'. Key value: '{metadata.KeyProperty.GetValue(entity)}'.",
+                sql,
+                ex);
+        }
     }
 
     /// <inheritdoc />
     public virtual bool Delete<T>(object id) where T : class
     {
         EnsureNotDisposed();
-        throw new NotImplementedException("Delete operation is planned for Phase 8.");
+        if (id is null)
+        {
+            throw new ArgumentNullException(nameof(id));
+        }
+
+        var metadata = MetadataCache.Get<T>();
+        EnsureKeyDefined(metadata);
+
+        var (sql, parameters) = BuildDelete(metadata, id);
+        return ExecuteDeleteResult(sql, parameters, metadata.TableName, typeof(T).Name);
     }
 
     /// <inheritdoc />
     public virtual Task<bool> DeleteAsync<T>(object id, CancellationToken cancellationToken = default) where T : class
     {
         EnsureNotDisposed();
-        throw new NotImplementedException("Delete async operation is planned for Phase 8.");
+        if (id is null)
+        {
+            throw new ArgumentNullException(nameof(id));
+        }
+
+        var metadata = MetadataCache.Get<T>();
+        EnsureKeyDefined(metadata);
+
+        var (sql, parameters) = BuildDelete(metadata, id);
+        return ExecuteDeleteResultAsync(sql, parameters, metadata.TableName, typeof(T).Name, cancellationToken);
     }
 
     /// <inheritdoc />
     public virtual bool Delete<T>(T entity) where T : class
     {
         EnsureNotDisposed();
-        throw new NotImplementedException("Delete operation is planned for Phase 8.");
+        if (entity is null)
+        {
+            throw new ArgumentNullException(nameof(entity));
+        }
+
+        var metadata = MetadataCache.Get<T>();
+        EnsureKeyDefined(metadata);
+
+        var keyValue = metadata.KeyProperty!.GetValue(entity);
+        if (keyValue is null || keyValue is DBNull)
+        {
+            throw new InvalidOperationException(
+                $"Cannot delete entity of type '{typeof(T).Name}' because its primary key value is null. Save the entity first.");
+        }
+
+        var (sql, parameters) = BuildDelete(metadata, keyValue);
+        return ExecuteDeleteResult(sql, parameters, metadata.TableName, typeof(T).Name);
     }
 
     /// <inheritdoc />
     public virtual Task<bool> DeleteAsync<T>(T entity, CancellationToken cancellationToken = default) where T : class
     {
         EnsureNotDisposed();
-        throw new NotImplementedException("Delete async operation is planned for Phase 8.");
+        if (entity is null)
+        {
+            throw new ArgumentNullException(nameof(entity));
+        }
+
+        var metadata = MetadataCache.Get<T>();
+        EnsureKeyDefined(metadata);
+
+        var keyValue = metadata.KeyProperty!.GetValue(entity);
+        if (keyValue is null || keyValue is DBNull)
+        {
+            throw new InvalidOperationException(
+                $"Cannot delete entity of type '{typeof(T).Name}' because its primary key value is null. Save the entity first.");
+        }
+
+        var (sql, parameters) = BuildDelete(metadata, keyValue);
+        return ExecuteDeleteResultAsync(sql, parameters, metadata.TableName, typeof(T).Name, cancellationToken);
     }
 
     /// <inheritdoc />
@@ -319,6 +729,170 @@ public class Database : IDatabase
         {
             throw new ObjectDisposedException(nameof(Database));
         }
+    }
+
+    private static string GetQualifiedTableName(EntityMetadata metadata)
+    {
+        return string.IsNullOrWhiteSpace(metadata.Schema)
+            ? metadata.TableName
+            : $"{metadata.Schema}.{metadata.TableName}";
+    }
+
+    private static void EnsureKeyDefined(EntityMetadata metadata)
+    {
+        if (metadata.KeyProperty is null)
+        {
+            throw new MappingException(
+                $"Entity '{metadata.EntityType.Name}' has no primary key property. Define one using the 'Id' convention, the [Key] attribute, or fluent configuration.");
+        }
+    }
+
+    private string BuildKeyWhereClause(EntityMetadata metadata)
+    {
+        var keyParameterName = ParameterBuilder.FormatParameterName(Provider, metadata.KeyProperty!.PropertyName);
+        return $"{Provider.QuoteIdentifier(metadata.KeyProperty.ColumnName)} = {keyParameterName}";
+    }
+
+    private DbCommand CreateCrudCommand(IReadOnlyList<DbParameter> parameters)
+    {
+        var command = GetOpenConnection().CreateCommand();
+        if (_currentTransaction is not null)
+        {
+            command.Transaction = _currentTransaction;
+        }
+
+        foreach (var parameter in parameters)
+        {
+            command.Parameters.Add(parameter);
+        }
+
+        return command;
+    }
+
+    private async Task<DbCommand> CreateCrudCommandAsync(
+        IReadOnlyList<DbParameter> parameters,
+        CancellationToken cancellationToken)
+    {
+        var connection = await GetOpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        var command = connection.CreateCommand();
+        if (_currentTransaction is not null)
+        {
+            command.Transaction = _currentTransaction;
+        }
+
+        foreach (var parameter in parameters)
+        {
+            command.Parameters.Add(parameter);
+        }
+
+        return command;
+    }
+
+    private (string Sql, IReadOnlyList<DbParameter> Parameters) BuildDelete(EntityMetadata metadata, object keyValue)
+    {
+        var keyParameterName = ParameterBuilder.FormatParameterName(Provider, metadata.KeyProperty!.PropertyName);
+        var sql = Provider.GenerateDelete(
+            GetQualifiedTableName(metadata),
+            BuildKeyWhereClause(metadata),
+            metadata.KeyProperty.ColumnName,
+            keyParameterName);
+
+        var parameters = new[]
+        {
+            ParameterBuilder.CreateParameter(Provider, metadata.KeyProperty.PropertyName, keyValue)
+        };
+
+        return (sql, parameters);
+    }
+
+    private bool ExecuteDeleteResult(
+        string sql,
+        IReadOnlyList<DbParameter> parameters,
+        string tableName,
+        string entityTypeName)
+    {
+        var stopwatch = Stopwatch.StartNew();
+        try
+        {
+            using var command = CreateCrudCommand(parameters);
+            command.CommandText = sql;
+
+            var affectedRows = command.ExecuteNonQuery();
+            stopwatch.Stop();
+
+            Logger.Log(new LogEntry(
+                $"Deleted entity of type '{entityTypeName}' from table '{tableName}'. Affected rows: {affectedRows}.",
+                sql,
+                ExtractParameterValues(parameters),
+                stopwatch.ElapsedMilliseconds));
+
+            return affectedRows > 0;
+        }
+        catch (Exception ex) when (ex is not OrmException)
+        {
+            stopwatch.Stop();
+            Logger.Log(new LogEntry(
+                $"Delete failed: {ex.Message}",
+                sql,
+                ExtractParameterValues(parameters),
+                stopwatch.ElapsedMilliseconds));
+
+            throw new DatabaseException(
+                $"Failed to delete entity of type '{entityTypeName}' from table '{tableName}'.",
+                sql,
+                ex);
+        }
+    }
+
+    private async Task<bool> ExecuteDeleteResultAsync(
+        string sql,
+        IReadOnlyList<DbParameter> parameters,
+        string tableName,
+        string entityTypeName,
+        CancellationToken cancellationToken)
+    {
+        var stopwatch = Stopwatch.StartNew();
+        try
+        {
+            using var command = await CreateCrudCommandAsync(parameters, cancellationToken).ConfigureAwait(false);
+            command.CommandText = sql;
+
+            var affectedRows = await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            stopwatch.Stop();
+
+            Logger.Log(new LogEntry(
+                $"Deleted entity of type '{entityTypeName}' from table '{tableName}' asynchronously. Affected rows: {affectedRows}.",
+                sql,
+                ExtractParameterValues(parameters),
+                stopwatch.ElapsedMilliseconds));
+
+            return affectedRows > 0;
+        }
+        catch (Exception ex) when (ex is not OrmException)
+        {
+            stopwatch.Stop();
+            Logger.Log(new LogEntry(
+                $"Async delete failed: {ex.Message}",
+                sql,
+                ExtractParameterValues(parameters),
+                stopwatch.ElapsedMilliseconds));
+
+            throw new DatabaseException(
+                $"Failed to delete entity of type '{entityTypeName}' from table '{tableName}'.",
+                sql,
+                ex);
+        }
+    }
+
+    private static Dictionary<string, object?> ExtractParameterValues(IReadOnlyList<DbParameter> parameters)
+    {
+        var dict = new Dictionary<string, object?>(parameters.Count);
+        foreach (var param in parameters)
+        {
+            dict[param.ParameterName] = param.Value;
+        }
+
+        return dict;
     }
 
     /// <inheritdoc />

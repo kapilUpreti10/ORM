@@ -744,17 +744,17 @@ Phase 7 — Query Execution
 
 Phase 8 — CRUD Operations
 
-- [ ] Insert
-- [ ] Get by ID
-- [ ] Update
-- [ ] Delete
-- [ ] Identity retrieval
+- [x] Insert
+- [x] Get by ID
+- [x] Update
+- [x] Delete
+- [x] Identity retrieval
 
 Phase 9 — Transactions
 
-- [ ] Transaction API
-- [ ] Begin/Commit/Rollback
-- [ ] Error handling
+- [x] Transaction API
+- [x] Begin/Commit/Rollback
+- [x] Error handling
 
 Phase 10 — Async API
 
