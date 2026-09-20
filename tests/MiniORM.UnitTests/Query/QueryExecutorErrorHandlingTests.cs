@@ -211,4 +211,6 @@ internal sealed class MockIdatabase : IDatabase
     public Task<int> ExecuteAsync(string sql, object? parameters = null, CancellationToken cancellationToken = default) => Task.FromResult(0);
     public void Transaction(Action action) { }
     public Task TransactionAsync(Func<Task> action, CancellationToken cancellationToken = default) => Task.CompletedTask;
+    public global::MiniORM.Transactions.TransactionScope BeginTransaction() => throw new NotImplementedException();
+    public Task<global::MiniORM.Transactions.TransactionScope> BeginTransactionAsync(CancellationToken cancellationToken = default) => throw new NotImplementedException();
 }

@@ -1,4 +1,5 @@
 using MiniORM.Query;
+using MiniORM.Transactions;
 
 namespace MiniORM;
 
@@ -168,4 +169,17 @@ public interface IDatabase : IDisposable, IAsyncDisposable
     /// <param name="action">Async action to execute within the transaction.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     Task TransactionAsync(Func<Task> action, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Begins a new transaction scope manually.
+    /// </summary>
+    /// <returns>A TransactionScope managing the transaction.</returns>
+    TransactionScope BeginTransaction();
+
+    /// <summary>
+    /// Begins a new transaction scope manually (async).
+    /// </summary>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A TransactionScope managing the transaction.</returns>
+    Task<TransactionScope> BeginTransactionAsync(CancellationToken cancellationToken = default);
 }

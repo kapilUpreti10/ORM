@@ -40,6 +40,8 @@ public class QueryTests
         public Task<int> ExecuteAsync(string sql, object? parameters = null, CancellationToken cancellationToken = default) => throw new NotImplementedException();
         public void Transaction(Action action) => throw new NotImplementedException();
         public Task TransactionAsync(Func<Task> action, CancellationToken cancellationToken = default) => throw new NotImplementedException();
+        public global::MiniORM.Transactions.TransactionScope BeginTransaction() => throw new NotImplementedException();
+        public Task<global::MiniORM.Transactions.TransactionScope> BeginTransactionAsync(CancellationToken cancellationToken = default) => throw new NotImplementedException();
         public void Dispose() { }
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
