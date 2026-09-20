@@ -643,27 +643,18 @@ public class Database : IDatabase
             throw new ArgumentNullException(nameof(action));
         }
 
-        if (_currentTransaction is not null)
-        {
-            throw new TransactionException("Nested transactions are not supported.");
-        }
-
-        var connection = GetOpenConnection();
-        using var tx = connection.BeginTransaction();
-        _currentTransaction = tx;
-        Logger.Log(new LogEntry("Transaction started."));
-
+        using var scope = BeginTransaction();
         try
         {
             action();
-            tx.Commit();
+            scope.Commit();
             Logger.Log(new LogEntry("Transaction committed successfully."));
         }
         catch
         {
             try
             {
-                tx.Rollback();
+                scope.Rollback();
                 Logger.Log(new LogEntry("Transaction rolled back due to an error."));
             }
             catch (Exception rollbackEx)
@@ -671,10 +662,6 @@ public class Database : IDatabase
                 Logger.Log(new LogEntry($"Transaction rollback failed: {rollbackEx.Message}"));
             }
             throw;
-        }
-        finally
-        {
-            _currentTransaction = null;
         }
     }
 
@@ -687,27 +674,18 @@ public class Database : IDatabase
             throw new ArgumentNullException(nameof(action));
         }
 
-        if (_currentTransaction is not null)
-        {
-            throw new TransactionException("Nested transactions are not supported.");
-        }
-
-        var connection = await GetOpenConnectionAsync(cancellationToken).ConfigureAwait(false);
-        var tx = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-        _currentTransaction = tx;
-        Logger.Log(new LogEntry("Async transaction started."));
-
+        await using var scope = await BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             await action().ConfigureAwait(false);
-            await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
+            await scope.CommitAsync(cancellationToken).ConfigureAwait(false);
             Logger.Log(new LogEntry("Async transaction committed successfully."));
         }
         catch
         {
             try
             {
-                await tx.RollbackAsync(cancellationToken).ConfigureAwait(false);
+                await scope.RollbackAsync(cancellationToken).ConfigureAwait(false);
                 Logger.Log(new LogEntry("Async transaction rolled back due to an error."));
             }
             catch (Exception rollbackEx)
@@ -716,11 +694,40 @@ public class Database : IDatabase
             }
             throw;
         }
-        finally
+    }
+
+    /// <inheritdoc />
+    public virtual TransactionScope BeginTransaction()
+    {
+        EnsureNotDisposed();
+        if (_currentTransaction is not null)
         {
-            await tx.DisposeAsync().ConfigureAwait(false);
-            _currentTransaction = null;
+            throw new TransactionException("Nested transactions are not supported.");
         }
+
+        var connection = GetOpenConnection();
+        var tx = connection.BeginTransaction();
+        _currentTransaction = tx;
+        Logger.Log(new LogEntry("Transaction started via BeginTransaction."));
+
+        return new TransactionScope(tx, () => _currentTransaction = null);
+    }
+
+    /// <inheritdoc />
+    public virtual async Task<TransactionScope> BeginTransactionAsync(CancellationToken cancellationToken = default)
+    {
+        EnsureNotDisposed();
+        if (_currentTransaction is not null)
+        {
+            throw new TransactionException("Nested transactions are not supported.");
+        }
+
+        var connection = await GetOpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        var tx = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        _currentTransaction = tx;
+        Logger.Log(new LogEntry("Async transaction started via BeginTransactionAsync."));
+
+        return new TransactionScope(tx, () => _currentTransaction = null);
     }
 
     private void EnsureNotDisposed()
