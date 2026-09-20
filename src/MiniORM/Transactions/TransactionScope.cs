@@ -9,6 +9,7 @@ namespace MiniORM.Transactions;
 public sealed class TransactionScope : IDisposable, IAsyncDisposable
 {
     private readonly DbTransaction _transaction;
+    private readonly Action? _onDispose;
     private bool _completed;
     private bool _disposed;
 
@@ -18,12 +19,24 @@ public sealed class TransactionScope : IDisposable, IAsyncDisposable
     public DbTransaction Transaction => _transaction;
 
     /// <summary>
+    /// Gets a value indicating whether the transaction scope has completed (committed or rolled back).
+    /// </summary>
+    public bool IsCompleted => _completed;
+
+    /// <summary>
+    /// Gets a value indicating whether the transaction scope has been disposed.
+    /// </summary>
+    public bool IsDisposed => _disposed;
+
+    /// <summary>
     /// Initializes a new instance of the <see cref="TransactionScope"/> class.
     /// </summary>
     /// <param name="transaction">The database transaction.</param>
-    public TransactionScope(DbTransaction transaction)
+    /// <param name="onDispose">Optional callback invoked when the transaction scope is disposed.</param>
+    public TransactionScope(DbTransaction transaction, Action? onDispose = null)
     {
         _transaction = transaction ?? throw new ArgumentNullException(nameof(transaction));
+        _onDispose = onDispose;
     }
 
     /// <summary>
@@ -31,6 +44,11 @@ public sealed class TransactionScope : IDisposable, IAsyncDisposable
     /// </summary>
     public void Commit()
     {
+        if (_disposed)
+        {
+            throw new ObjectDisposedException(nameof(TransactionScope));
+        }
+
         if (_completed)
         {
             throw new TransactionException("Transaction has already been completed.");
@@ -53,6 +71,11 @@ public sealed class TransactionScope : IDisposable, IAsyncDisposable
     /// <param name="cancellationToken">Cancellation token.</param>
     public async Task CommitAsync(CancellationToken cancellationToken = default)
     {
+        if (_disposed)
+        {
+            throw new ObjectDisposedException(nameof(TransactionScope));
+        }
+
         if (_completed)
         {
             throw new TransactionException("Transaction has already been completed.");
@@ -74,6 +97,11 @@ public sealed class TransactionScope : IDisposable, IAsyncDisposable
     /// </summary>
     public void Rollback()
     {
+        if (_disposed)
+        {
+            throw new ObjectDisposedException(nameof(TransactionScope));
+        }
+
         if (_completed)
         {
             return;
@@ -96,6 +124,11 @@ public sealed class TransactionScope : IDisposable, IAsyncDisposable
     /// <param name="cancellationToken">Cancellation token.</param>
     public async Task RollbackAsync(CancellationToken cancellationToken = default)
     {
+        if (_disposed)
+        {
+            throw new ObjectDisposedException(nameof(TransactionScope));
+        }
+
         if (_completed)
         {
             return;
@@ -130,6 +163,7 @@ public sealed class TransactionScope : IDisposable, IAsyncDisposable
 
             _transaction.Dispose();
             _disposed = true;
+            _onDispose?.Invoke();
         }
     }
 
@@ -151,6 +185,7 @@ public sealed class TransactionScope : IDisposable, IAsyncDisposable
 
             await _transaction.DisposeAsync().ConfigureAwait(false);
             _disposed = true;
+            _onDispose?.Invoke();
         }
     }
 }
