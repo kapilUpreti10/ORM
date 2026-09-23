@@ -56,7 +56,7 @@ internal sealed class QueryExecutor
             using var command = CreateCommand(connection, sql);
             using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
             var materializer = MaterializerCache.Get<T>();
-            return materializer.MaterializeAll(reader, metadata);
+            return await materializer.MaterializeAllAsync(reader, metadata, cancellationToken).ConfigureAwait(false);
         }, cancellationToken).ConfigureAwait(false);
     }
 
@@ -251,7 +251,7 @@ internal sealed class QueryExecutor
 
             return result;
         }
-        catch (Exception ex) when (ex is not OrmException)
+        catch (Exception ex) when (ex is not (OrmException or OperationCanceledException))
         {
             stopwatch.Stop();
 
@@ -287,7 +287,7 @@ internal sealed class QueryExecutor
 
             return result;
         }
-        catch (Exception ex) when (ex is not OrmException)
+        catch (Exception ex) when (ex is not (OrmException or OperationCanceledException))
         {
             stopwatch.Stop();
 
@@ -320,7 +320,7 @@ internal sealed class QueryExecutor
 
             return (T)Convert.ChangeType(scalar, typeof(T))!;
         }
-        catch (Exception ex) when (ex is not OrmException)
+        catch (Exception ex) when (ex is not (OrmException or OperationCanceledException))
         {
             stopwatch.Stop();
 
@@ -353,7 +353,7 @@ internal sealed class QueryExecutor
 
             return (T)Convert.ChangeType(scalar, typeof(T))!;
         }
-        catch (Exception ex) when (ex is not OrmException)
+        catch (Exception ex) when (ex is not (OrmException or OperationCanceledException))
         {
             stopwatch.Stop();
 
