@@ -758,9 +758,9 @@ Phase 9 — Transactions
 
 Phase 10 — Async API
 
-- [ ] Async versions of all operations
-- [ ] CancellationToken support
-- [ ] True async ADO.NET usage
+- [x] Async versions of all operations
+- [x] CancellationToken support
+- [x] True async ADO.NET usage
 
 Phase 11 — Relationships
 

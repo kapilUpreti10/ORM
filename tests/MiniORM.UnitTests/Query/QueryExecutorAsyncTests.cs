@@ -156,4 +156,25 @@ public class QueryExecutorAsyncTests
 
         Assert.False(exists);
     }
+
+    [Fact]
+    public async Task SingleOrDefaultAsync_WithOneResult_ReturnsEntity()
+    {
+        var db = CreateDatabase((1, "Alice", 25));
+
+        var user = await db.Query<TestUser>().SingleOrDefaultAsync();
+
+        Assert.NotNull(user);
+        Assert.Equal("Alice", user!.Name);
+    }
+
+    [Fact]
+    public async Task ListAsync_CanceledToken_ThrowsOperationCanceledException()
+    {
+        var db = CreateDatabase((1, "Alice", 25));
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => db.Query<TestUser>().ListAsync(cts.Token));
+    }
 }

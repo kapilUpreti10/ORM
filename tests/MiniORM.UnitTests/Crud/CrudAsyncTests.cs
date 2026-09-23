@@ -128,4 +128,24 @@ public class CrudAsyncTests
         Assert.Null(emptyFetch);
         Assert.Equal(0, table.Rows.Count);
     }
+
+    [Fact]
+    public async Task GetAsync_CanceledToken_ThrowsOperationCanceledException()
+    {
+        var (db, _) = CreateDatabase((1, "Alice", 25));
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => db.GetAsync<TestUser>(1, cts.Token));
+    }
+
+    [Fact]
+    public async Task InsertAsync_CanceledToken_ThrowsOperationCanceledException()
+    {
+        var (db, _) = CreateDatabase();
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => db.InsertAsync(new TestUser { Name = "Test" }, cts.Token));
+    }
 }
