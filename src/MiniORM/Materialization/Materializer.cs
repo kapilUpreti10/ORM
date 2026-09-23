@@ -34,6 +34,21 @@ internal class Materializer<T> : IMaterializer<T> where T : class
         return results;
     }
 
+    /// <inheritdoc />
+    public virtual async Task<IReadOnlyList<T>> MaterializeAllAsync(DbDataReader reader, EntityMetadata metadata, CancellationToken cancellationToken = default)
+    {
+        if (reader is null) throw new ArgumentNullException(nameof(reader));
+        if (metadata is null) throw new ArgumentNullException(nameof(metadata));
+
+        var ordinalMap = new ColumnOrdinalMap(reader);
+        var results = new List<T>();
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            results.Add(MaterializeRowInternal(reader, metadata, ordinalMap));
+        }
+        return results;
+    }
+
     private static T MaterializeRowInternal(DbDataReader reader, EntityMetadata metadata, ColumnOrdinalMap ordinalMap)
     {
         var instance = (T)Activator.CreateInstance(typeof(T))!;

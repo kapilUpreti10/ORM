@@ -24,4 +24,13 @@ internal interface IMaterializer<T> where T : class
     /// <param name="metadata">The entity metadata mapping definition.</param>
     /// <returns>A list of hydrated entity instances.</returns>
     IReadOnlyList<T> MaterializeAll(DbDataReader reader, EntityMetadata metadata);
+
+    /// <summary>
+    /// Materializes all remaining rows in the DataReader into a list of entity instances (async).
+    /// </summary>
+    /// <param name="reader">The active database data reader.</param>
+    /// <param name="metadata">The entity metadata mapping definition.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A list of hydrated entity instances.</returns>
+    Task<IReadOnlyList<T>> MaterializeAllAsync(DbDataReader reader, EntityMetadata metadata, CancellationToken cancellationToken = default);
 }
