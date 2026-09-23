@@ -215,7 +215,7 @@ public class Database : IDatabase
             command.CommandText = sql;
 
             using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
-            var results = MaterializerCache.Get<T>().MaterializeAll(reader, metadata);
+            var results = await MaterializerCache.Get<T>().MaterializeAllAsync(reader, metadata, cancellationToken).ConfigureAwait(false);
             stopwatch.Stop();
 
             Logger.Log(new LogEntry(
@@ -226,7 +226,7 @@ public class Database : IDatabase
 
             return results.Count > 0 ? results[0] : default;
         }
-        catch (Exception ex) when (ex is not OrmException)
+        catch (Exception ex) when (ex is not (OrmException or OperationCanceledException))
         {
             stopwatch.Stop();
             Logger.Log(new LogEntry(
@@ -368,7 +368,7 @@ public class Database : IDatabase
                 metadata.KeyProperty.SetValue(entity, converted);
             }
         }
-        catch (Exception ex) when (ex is not OrmException)
+        catch (Exception ex) when (ex is not (OrmException or OperationCanceledException))
         {
             stopwatch.Stop();
             Logger.Log(new LogEntry(
@@ -512,7 +512,7 @@ public class Database : IDatabase
 
             return affectedRows > 0;
         }
-        catch (Exception ex) when (ex is not OrmException)
+        catch (Exception ex) when (ex is not (OrmException or OperationCanceledException))
         {
             stopwatch.Stop();
             Logger.Log(new LogEntry(
@@ -875,7 +875,7 @@ public class Database : IDatabase
 
             return affectedRows > 0;
         }
-        catch (Exception ex) when (ex is not OrmException)
+        catch (Exception ex) when (ex is not (OrmException or OperationCanceledException))
         {
             stopwatch.Stop();
             Logger.Log(new LogEntry(
