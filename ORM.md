@@ -587,8 +587,12 @@ Why:
 - Explicit queries are clearer and more predictable
 - Easy to understand what SQL will run
 
-Optional helper later:
-var orders = db.Related<Order>(user, u => u.Id, o => o.UserId);
+Optional helper (implemented in Phase 11):
+// Explicit — you specify the parent key and related FK:
+var orders = db.Related<Order, User>(user, u => u.Id, o => o.UserId);
+
+// Convention — the relationship is resolved from [ForeignKey] or the {Entity}Id naming:
+var orders = db.Related<Order, User>(user);
 
 ---
 
@@ -764,9 +768,9 @@ Phase 10 — Async API
 
 Phase 11 — Relationships
 
-- [ ] Foreign key awareness
-- [ ] Simple relationship helpers
-- [ ] Related<T>() method
+- [x] Foreign key awareness
+- [x] Simple relationship helpers
+- [x] Related<T>() method
 
 Phase 12 — Projection & Raw SQL
 
