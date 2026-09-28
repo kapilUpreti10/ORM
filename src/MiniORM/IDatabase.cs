@@ -1,3 +1,4 @@
+using System.Linq.Expressions;
 using MiniORM.Query;
 using MiniORM.Transactions;
 
@@ -52,6 +53,78 @@ public interface IDatabase : IDisposable, IAsyncDisposable
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>The entity, or null if not found.</returns>
     Task<T?> GetAsync<T>(object id, CancellationToken cancellationToken = default) where T : class;
+
+    /// <summary>
+    /// Loads entities related to a parent entity through a foreign key relationship.
+    /// MiniORM has no navigation properties or lazy loading, so this issues one explicit SELECT
+    /// and the SQL is always predictable.
+    /// </summary>
+    /// <typeparam name="TRelated">The related (dependent) entity type.</typeparam>
+    /// <typeparam name="TParent">The parent (principal) entity type.</typeparam>
+    /// <param name="parent">The parent entity instance.</param>
+    /// <param name="parentKeySelector">Selects the parent's key, e.g. <c>u =&gt; u.Id</c>.</param>
+    /// <param name="foreignKeySelector">Selects the related foreign key, e.g. <c>o =&gt; o.UserId</c>.</param>
+    /// <returns>The related entities whose foreign key matches the parent key.</returns>
+    /// <example>
+    /// var orders = db.Related&lt;Order, User&gt;(user, u =&gt; u.Id, o =&gt; o.UserId);
+    /// </example>
+    IReadOnlyList<TRelated> Related<TRelated, TParent>(
+        TParent parent,
+        Expression<Func<TParent, object?>> parentKeySelector,
+        Expression<Func<TRelated, object?>> foreignKeySelector)
+        where TRelated : class
+        where TParent : class;
+
+    /// <summary>
+    /// Loads entities related to a parent entity through a foreign key relationship (async).
+    /// </summary>
+    /// <typeparam name="TRelated">The related (dependent) entity type.</typeparam>
+    /// <typeparam name="TParent">The parent (principal) entity type.</typeparam>
+    /// <param name="parent">The parent entity instance.</param>
+    /// <param name="parentKeySelector">Selects the parent's key, e.g. <c>u =&gt; u.Id</c>.</param>
+    /// <param name="foreignKeySelector">Selects the related foreign key, e.g. <c>o =&gt; o.UserId</c>.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>The related entities whose foreign key matches the parent key.</returns>
+    Task<IReadOnlyList<TRelated>> RelatedAsync<TRelated, TParent>(
+        TParent parent,
+        Expression<Func<TParent, object?>> parentKeySelector,
+        Expression<Func<TRelated, object?>> foreignKeySelector,
+        CancellationToken cancellationToken = default)
+        where TRelated : class
+        where TParent : class;
+
+    /// <summary>
+    /// Loads entities related to a parent entity using foreign key metadata only.
+    /// Resolves the relationship from the <c>{Entity}Id</c> naming convention or the
+    /// <c>[ForeignKey]</c> attribute, with the parent's primary key as the parent key.
+    /// </summary>
+    /// <typeparam name="TRelated">The related (dependent) entity type.</typeparam>
+    /// <typeparam name="TParent">The parent (principal) entity type.</typeparam>
+    /// <param name="parent">The parent entity instance.</param>
+    /// <returns>The related entities whose foreign key matches the parent key.</returns>
+    /// <exception cref="Exceptions.MappingException">
+    /// Thrown when the parent has no resolvable key, or the related entity declares no matching foreign key.
+    /// </exception>
+    /// <example>
+    /// var orders = db.Related&lt;Order, User&gt;(user);
+    /// </example>
+    IReadOnlyList<TRelated> Related<TRelated, TParent>(TParent parent)
+        where TRelated : class
+        where TParent : class;
+
+    /// <summary>
+    /// Loads entities related to a parent entity using foreign key metadata only (async).
+    /// </summary>
+    /// <typeparam name="TRelated">The related (dependent) entity type.</typeparam>
+    /// <typeparam name="TParent">The parent (principal) entity type.</typeparam>
+    /// <param name="parent">The parent entity instance.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>The related entities whose foreign key matches the parent key.</returns>
+    Task<IReadOnlyList<TRelated>> RelatedAsync<TRelated, TParent>(
+        TParent parent,
+        CancellationToken cancellationToken = default)
+        where TRelated : class
+        where TParent : class;
 
     /// <summary>
     /// Inserts a new entity into the database.

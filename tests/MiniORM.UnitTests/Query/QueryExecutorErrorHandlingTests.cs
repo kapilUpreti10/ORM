@@ -1,6 +1,7 @@
 using System.Data;
 using System.Data.Common;
 using System.Diagnostics.CodeAnalysis;
+using System.Linq.Expressions;
 using MiniORM.Exceptions;
 using MiniORM.Query;
 using MiniORM.UnitTests.Execution;
@@ -197,6 +198,10 @@ internal sealed class MockIdatabase : IDatabase
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     public T? Get<T>(object id) where T : class => default;
     public Task<T?> GetAsync<T>(object id, CancellationToken cancellationToken = default) where T : class => Task.FromResult<T?>(default);
+    public IReadOnlyList<TRelated> Related<TRelated, TParent>(TParent parent, Expression<Func<TParent, object?>> parentKeySelector, Expression<Func<TRelated, object?>> foreignKeySelector) where TRelated : class where TParent : class => Array.Empty<TRelated>();
+    public Task<IReadOnlyList<TRelated>> RelatedAsync<TRelated, TParent>(TParent parent, Expression<Func<TParent, object?>> parentKeySelector, Expression<Func<TRelated, object?>> foreignKeySelector, CancellationToken cancellationToken = default) where TRelated : class where TParent : class => Task.FromResult<IReadOnlyList<TRelated>>(Array.Empty<TRelated>());
+    public IReadOnlyList<TRelated> Related<TRelated, TParent>(TParent parent) where TRelated : class where TParent : class => Array.Empty<TRelated>();
+    public Task<IReadOnlyList<TRelated>> RelatedAsync<TRelated, TParent>(TParent parent, CancellationToken cancellationToken = default) where TRelated : class where TParent : class => Task.FromResult<IReadOnlyList<TRelated>>(Array.Empty<TRelated>());
     public void Insert<T>(T entity) where T : class { }
     public Task InsertAsync<T>(T entity, CancellationToken cancellationToken = default) where T : class => Task.CompletedTask;
     public bool Update<T>(T entity) where T : class => false;

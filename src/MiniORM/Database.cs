@@ -1,12 +1,14 @@
 using System.Data;
 using System.Data.Common;
 using System.Diagnostics;
+using System.Linq.Expressions;
 using MiniORM.Exceptions;
 using MiniORM.Logging;
 using MiniORM.Materialization;
 using MiniORM.Metadata;
 using MiniORM.Providers;
 using MiniORM.Query;
+using MiniORM.Relationships;
 using MiniORM.Sql;
 using MiniORM.Transactions;
 
@@ -240,6 +242,98 @@ public class Database : IDatabase
                 sql,
                 ex);
         }
+    }
+
+    /// <inheritdoc />
+    public virtual IReadOnlyList<TRelated> Related<TRelated, TParent>(
+        TParent parent,
+        Expression<Func<TParent, object?>> parentKeySelector,
+        Expression<Func<TRelated, object?>> foreignKeySelector)
+        where TRelated : class
+        where TParent : class
+    {
+        EnsureNotDisposed();
+        if (parent is null)
+        {
+            throw new ArgumentNullException(nameof(parent));
+        }
+
+        var parentKeyValue = RelationshipLoader.GetParentKeyValue(parentKeySelector, parent);
+        var relatedMetadata = MetadataCache.Get<TRelated>();
+        var foreignKeyColumn = RelationshipLoader.ResolveForeignKeyColumn(foreignKeySelector, relatedMetadata);
+
+        return RelationshipLoader.Execute<TRelated>(
+            Provider, Query<TRelated>(), relatedMetadata, foreignKeyColumn, parentKeyValue);
+    }
+
+    /// <inheritdoc />
+    public virtual async Task<IReadOnlyList<TRelated>> RelatedAsync<TRelated, TParent>(
+        TParent parent,
+        Expression<Func<TParent, object?>> parentKeySelector,
+        Expression<Func<TRelated, object?>> foreignKeySelector,
+        CancellationToken cancellationToken = default)
+        where TRelated : class
+        where TParent : class
+    {
+        EnsureNotDisposed();
+        if (parent is null)
+        {
+            throw new ArgumentNullException(nameof(parent));
+        }
+
+        var parentKeyValue = RelationshipLoader.GetParentKeyValue(parentKeySelector, parent);
+        var relatedMetadata = MetadataCache.Get<TRelated>();
+        var foreignKeyColumn = RelationshipLoader.ResolveForeignKeyColumn(foreignKeySelector, relatedMetadata);
+
+        return await RelationshipLoader.ExecuteAsync<TRelated>(
+                Provider, Query<TRelated>(), relatedMetadata, foreignKeyColumn, parentKeyValue, cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public virtual IReadOnlyList<TRelated> Related<TRelated, TParent>(TParent parent)
+        where TRelated : class
+        where TParent : class
+    {
+        EnsureNotDisposed();
+        if (parent is null)
+        {
+            throw new ArgumentNullException(nameof(parent));
+        }
+
+        var relatedMetadata = MetadataCache.Get<TRelated>();
+        var foreignKey = RelationshipLoader.ResolveForeignKey(relatedMetadata, typeof(TParent));
+        var parentKeyValue = ReadParentKey<TParent>(parent);
+
+        return RelationshipLoader.Execute<TRelated>(
+            Provider, Query<TRelated>(), relatedMetadata, foreignKey.ForeignKeyProperty.ColumnName, parentKeyValue);
+    }
+
+    /// <inheritdoc />
+    public virtual async Task<IReadOnlyList<TRelated>> RelatedAsync<TRelated, TParent>(
+        TParent parent,
+        CancellationToken cancellationToken = default)
+        where TRelated : class
+        where TParent : class
+    {
+        EnsureNotDisposed();
+        if (parent is null)
+        {
+            throw new ArgumentNullException(nameof(parent));
+        }
+
+        var relatedMetadata = MetadataCache.Get<TRelated>();
+        var foreignKey = RelationshipLoader.ResolveForeignKey(relatedMetadata, typeof(TParent));
+        var parentKeyValue = ReadParentKey<TParent>(parent);
+
+        return await RelationshipLoader.ExecuteAsync<TRelated>(
+                Provider,
+                Query<TRelated>(),
+                relatedMetadata,
+                foreignKey.ForeignKeyProperty.ColumnName,
+                parentKeyValue,
+                cancellationToken)
+            .ConfigureAwait(false);
     }
 
     /// <inheritdoc />
@@ -752,6 +846,13 @@ public class Database : IDatabase
             throw new MappingException(
                 $"Entity '{metadata.EntityType.Name}' has no primary key property. Define one using the 'Id' convention, the [Key] attribute, or fluent configuration.");
         }
+    }
+
+    private static object? ReadParentKey<TParent>(TParent parent) where TParent : class
+    {
+        var parentMetadata = MetadataCache.Get<TParent>();
+        EnsureKeyDefined(parentMetadata);
+        return parentMetadata.KeyProperty!.GetValue(parent);
     }
 
     private string BuildKeyWhereClause(EntityMetadata metadata)
