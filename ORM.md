@@ -774,9 +774,9 @@ Phase 11 — Relationships
 
 Phase 12 — Projection & Raw SQL
 
-- [ ] Select specific columns
-- [ ] Sql<T>() for raw queries
-- [ ] Execute() for commands
+- [x] Select specific columns
+- [x] Sql<T>() for raw queries
+- [x] Execute() for commands
 
 Phase 13 — Batch Operations
 
