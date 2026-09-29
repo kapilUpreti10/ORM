@@ -222,7 +222,41 @@ internal sealed partial class FakeDbCommand : DbCommand
     protected override DbDataReader ExecuteDbDataReader(CommandBehavior behavior)
     {
         var rows = ExecuteSelectQuery();
-        return new FakeDbDataReader(rows, _dataTable.Columns!);
+        var columns = GetProjectedColumns();
+        return new FakeDbDataReader(rows, columns);
+    }
+
+    private DataColumnCollection GetProjectedColumns()
+    {
+        var match = SelectColumnsRegex().Match(_commandText);
+        if (!match.Success)
+        {
+            return _dataTable.Columns;
+        }
+
+        var selectList = match.Groups[1].Value.Trim();
+        if (selectList.Equals("*", StringComparison.OrdinalIgnoreCase) ||
+            selectList.StartsWith("COUNT(", StringComparison.OrdinalIgnoreCase) ||
+            selectList.StartsWith("CASE", StringComparison.OrdinalIgnoreCase))
+        {
+            return _dataTable.Columns;
+        }
+
+        var colNames = selectList.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(c => c.Trim('[', ']'))
+            .ToList();
+
+        var tempTable = new DataTable();
+        foreach (var colName in colNames)
+        {
+            if (_dataTable.Columns.Contains(colName))
+            {
+                var existing = _dataTable.Columns[colName]!;
+                tempTable.Columns.Add(existing.ColumnName, existing.DataType);
+            }
+        }
+
+        return tempTable.Columns.Count > 0 ? tempTable.Columns : _dataTable.Columns;
     }
 
     private int ExecuteCountQuery()
@@ -443,4 +477,7 @@ internal sealed partial class FakeDbCommand : DbCommand
 
     [GeneratedRegex(@"SET\s+(.+?)\s+WHERE\s+", RegexOptions.IgnoreCase | RegexOptions.Compiled)]
     private static partial Regex SetClauseRegex();
+
+    [GeneratedRegex(@"SELECT\s+(.+?)\s+FROM", RegexOptions.IgnoreCase | RegexOptions.Compiled)]
+    private static partial Regex SelectColumnsRegex();
 }
