@@ -796,7 +796,44 @@ public class Database : IDatabase
     public virtual int Execute(string sql, object? parameters = null)
     {
         EnsureNotDisposed();
-        throw new NotImplementedException("Execute command is planned for Phase 12.");
+        if (string.IsNullOrWhiteSpace(sql))
+        {
+            throw new ArgumentException("SQL command cannot be null or empty.", nameof(sql));
+        }
+
+        var dbParameters = ParameterBuilder.CreateParameters(Provider, parameters);
+        var stopwatch = Stopwatch.StartNew();
+
+        try
+        {
+            using var command = CreateCrudCommand(dbParameters);
+            command.CommandText = sql;
+
+            var rowsAffected = command.ExecuteNonQuery();
+            stopwatch.Stop();
+
+            Logger.Log(new LogEntry(
+                $"Executed raw SQL command affecting {rowsAffected} row(s).",
+                sql,
+                ExtractParameterValues(dbParameters),
+                stopwatch.ElapsedMilliseconds));
+
+            return rowsAffected;
+        }
+        catch (Exception ex) when (ex is not OrmException)
+        {
+            stopwatch.Stop();
+            Logger.Log(new LogEntry(
+                $"Raw SQL command failed: {ex.Message}",
+                sql,
+                ExtractParameterValues(dbParameters),
+                stopwatch.ElapsedMilliseconds));
+
+            throw new DatabaseException(
+                "Failed to execute raw SQL command.",
+                sql,
+                ex);
+        }
     }
 
     /// <inheritdoc />
