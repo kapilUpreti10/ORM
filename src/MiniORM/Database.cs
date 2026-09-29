@@ -747,10 +747,49 @@ public class Database : IDatabase
     }
 
     /// <inheritdoc />
-    public virtual Task<IReadOnlyList<T>> SqlAsync<T>(string sql, object? parameters = null, CancellationToken cancellationToken = default) where T : class
+    public virtual async Task<IReadOnlyList<T>> SqlAsync<T>(string sql, object? parameters = null, CancellationToken cancellationToken = default) where T : class
     {
         EnsureNotDisposed();
-        throw new NotImplementedException("Raw SQL execution async is planned for Phase 12.");
+        if (string.IsNullOrWhiteSpace(sql))
+        {
+            throw new ArgumentException("SQL query cannot be null or empty.", nameof(sql));
+        }
+
+        var metadata = MetadataCache.Get<T>();
+        var dbParameters = ParameterBuilder.CreateParameters(Provider, parameters);
+        var stopwatch = Stopwatch.StartNew();
+
+        try
+        {
+            using var command = await CreateCrudCommandAsync(dbParameters, cancellationToken).ConfigureAwait(false);
+            command.CommandText = sql;
+
+            using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+            var results = await MaterializerCache.Get<T>().MaterializeAllAsync(reader, metadata, cancellationToken).ConfigureAwait(false);
+            stopwatch.Stop();
+
+            Logger.Log(new LogEntry(
+                $"Executed raw SQL query asynchronously returning {results.Count} row(s) for entity type '{typeof(T).Name}'.",
+                sql,
+                ExtractParameterValues(dbParameters),
+                stopwatch.ElapsedMilliseconds));
+
+            return results;
+        }
+        catch (Exception ex) when (ex is not (OrmException or OperationCanceledException))
+        {
+            stopwatch.Stop();
+            Logger.Log(new LogEntry(
+                $"Async raw SQL query failed: {ex.Message}",
+                sql,
+                ExtractParameterValues(dbParameters),
+                stopwatch.ElapsedMilliseconds));
+
+            throw new DatabaseException(
+                $"Failed to execute raw SQL query asynchronously for entity type '{typeof(T).Name}'.",
+                sql,
+                ex);
+        }
     }
 
     /// <inheritdoc />
