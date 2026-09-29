@@ -704,7 +704,46 @@ public class Database : IDatabase
     public virtual IReadOnlyList<T> Sql<T>(string sql, object? parameters = null) where T : class
     {
         EnsureNotDisposed();
-        throw new NotImplementedException("Raw SQL execution is planned for Phase 12.");
+        if (string.IsNullOrWhiteSpace(sql))
+        {
+            throw new ArgumentException("SQL query cannot be null or empty.", nameof(sql));
+        }
+
+        var metadata = MetadataCache.Get<T>();
+        var dbParameters = ParameterBuilder.CreateParameters(Provider, parameters);
+        var stopwatch = Stopwatch.StartNew();
+
+        try
+        {
+            using var command = CreateCrudCommand(dbParameters);
+            command.CommandText = sql;
+
+            using var reader = command.ExecuteReader();
+            var results = MaterializerCache.Get<T>().MaterializeAll(reader, metadata);
+            stopwatch.Stop();
+
+            Logger.Log(new LogEntry(
+                $"Executed raw SQL query returning {results.Count} row(s) for entity type '{typeof(T).Name}'.",
+                sql,
+                ExtractParameterValues(dbParameters),
+                stopwatch.ElapsedMilliseconds));
+
+            return results;
+        }
+        catch (Exception ex) when (ex is not OrmException)
+        {
+            stopwatch.Stop();
+            Logger.Log(new LogEntry(
+                $"Raw SQL query failed: {ex.Message}",
+                sql,
+                ExtractParameterValues(dbParameters),
+                stopwatch.ElapsedMilliseconds));
+
+            throw new DatabaseException(
+                $"Failed to execute raw SQL query for entity type '{typeof(T).Name}'.",
+                sql,
+                ex);
+        }
     }
 
     /// <inheritdoc />
