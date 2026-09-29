@@ -23,6 +23,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\MiniORM\MiniORM.csproj" />
     <ProjectReference Include="..\..\src\MiniORM.SqlServer\MiniORM.SqlServer.csproj" />
+    <ProjectReference Include="..\MiniORM.UnitTests\MiniORM.UnitTests.csproj" />
   </ItemGroup>
 
 </Project>
