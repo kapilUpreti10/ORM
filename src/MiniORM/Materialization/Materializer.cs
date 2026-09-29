@@ -55,7 +55,8 @@ internal class Materializer<T> : IMaterializer<T> where T : class
 
         foreach (var property in metadata.Properties)
         {
-            if (ordinalMap.TryGetOrdinal(property.ColumnName, out int ordinal))
+            if (ordinalMap.TryGetOrdinal(property.ColumnName, out int ordinal) ||
+                ordinalMap.TryGetOrdinal(property.PropertyName, out ordinal))
             {
                 var rawValue = reader.GetValue(ordinal);
                 var convertedValue = ValueConverter.ConvertValue(rawValue, property.PropertyType);
