@@ -837,10 +837,47 @@ public class Database : IDatabase
     }
 
     /// <inheritdoc />
-    public virtual Task<int> ExecuteAsync(string sql, object? parameters = null, CancellationToken cancellationToken = default)
+    public virtual async Task<int> ExecuteAsync(string sql, object? parameters = null, CancellationToken cancellationToken = default)
     {
         EnsureNotDisposed();
-        throw new NotImplementedException("Execute command async is planned for Phase 12.");
+        if (string.IsNullOrWhiteSpace(sql))
+        {
+            throw new ArgumentException("SQL command cannot be null or empty.", nameof(sql));
+        }
+
+        var dbParameters = ParameterBuilder.CreateParameters(Provider, parameters);
+        var stopwatch = Stopwatch.StartNew();
+
+        try
+        {
+            using var command = await CreateCrudCommandAsync(dbParameters, cancellationToken).ConfigureAwait(false);
+            command.CommandText = sql;
+
+            var rowsAffected = await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            stopwatch.Stop();
+
+            Logger.Log(new LogEntry(
+                $"Executed raw SQL command asynchronously affecting {rowsAffected} row(s).",
+                sql,
+                ExtractParameterValues(dbParameters),
+                stopwatch.ElapsedMilliseconds));
+
+            return rowsAffected;
+        }
+        catch (Exception ex) when (ex is not (OrmException or OperationCanceledException))
+        {
+            stopwatch.Stop();
+            Logger.Log(new LogEntry(
+                $"Async raw SQL command failed: {ex.Message}",
+                sql,
+                ExtractParameterValues(dbParameters),
+                stopwatch.ElapsedMilliseconds));
+
+            throw new DatabaseException(
+                "Failed to execute raw SQL command asynchronously.",
+                sql,
+                ex);
+        }
     }
 
     /// <inheritdoc />
