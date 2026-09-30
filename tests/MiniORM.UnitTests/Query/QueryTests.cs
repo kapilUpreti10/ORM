@@ -39,6 +39,12 @@ public class QueryTests
         public Task<bool> DeleteAsync<T>(object id, CancellationToken cancellationToken = default) where T : class => throw new NotImplementedException();
         public bool Delete<T>(T entity) where T : class => throw new NotImplementedException();
         public Task<bool> DeleteAsync<T>(T entity, CancellationToken cancellationToken = default) where T : class => throw new NotImplementedException();
+        public int InsertMany<T>(IEnumerable<T> entities) where T : class => throw new NotImplementedException();
+        public Task<int> InsertManyAsync<T>(IEnumerable<T> entities, CancellationToken cancellationToken = default) where T : class => throw new NotImplementedException();
+        public int UpdateMany<T>(IEnumerable<T> entities) where T : class => throw new NotImplementedException();
+        public Task<int> UpdateManyAsync<T>(IEnumerable<T> entities, CancellationToken cancellationToken = default) where T : class => throw new NotImplementedException();
+        public int DeleteMany<T>(IEnumerable<T> entities) where T : class => throw new NotImplementedException();
+        public Task<int> DeleteManyAsync<T>(IEnumerable<T> entities, CancellationToken cancellationToken = default) where T : class => throw new NotImplementedException();
         public IReadOnlyList<T> Sql<T>(string sql, object? parameters = null) where T : class => throw new NotImplementedException();
         public Task<IReadOnlyList<T>> SqlAsync<T>(string sql, object? parameters = null, CancellationToken cancellationToken = default) where T : class => throw new NotImplementedException();
         public int Execute(string sql, object? parameters = null) => throw new NotImplementedException();
