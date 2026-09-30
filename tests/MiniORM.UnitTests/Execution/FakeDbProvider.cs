@@ -72,6 +72,32 @@ internal class FakeDbProvider : ISqlProvider
         return $"DELETE FROM {QuoteIdentifier(table)} WHERE {QuoteIdentifier(keyColumn)} = {keyParameterName}";
     }
 
+    public virtual string GenerateInsertMany(string table, IReadOnlyList<string> columns, IReadOnlyList<IReadOnlyList<string>> rowsParameterNames)
+    {
+        var quotedColumns = string.Join(", ", columns.Select(QuoteIdentifier));
+        var valueTuples = rowsParameterNames.Select(row => $"({string.Join(", ", row)})").ToList();
+        return $"INSERT INTO {QuoteIdentifier(table)} ({quotedColumns}) VALUES {string.Join(", ", valueTuples)}";
+    }
+
+    public virtual string GenerateUpdateMany(string table, IReadOnlyList<string> columns, IReadOnlyList<IReadOnlyList<string>> rowsParameterNames, string keyColumn, IReadOnlyList<string> keyParameterNames)
+    {
+        var quotedKeyColumn = QuoteIdentifier(keyColumn);
+        var assignments = columns.Select((column, columnIndex) =>
+        {
+            var cases = rowsParameterNames.Select((row, rowIndex) =>
+                $"WHEN {quotedKeyColumn} = {keyParameterNames[rowIndex]} THEN {row[columnIndex]}");
+            return $"{QuoteIdentifier(column)} = CASE {string.Join(" ", cases)} ELSE {QuoteIdentifier(column)} END";
+        });
+        var keyFilter = string.Join(", ", keyParameterNames);
+        return $"UPDATE {QuoteIdentifier(table)} SET {string.Join(", ", assignments)} WHERE {quotedKeyColumn} IN ({keyFilter})";
+    }
+
+    public virtual string GenerateDeleteMany(string table, string keyColumn, IReadOnlyList<string> keyParameterNames)
+    {
+        var keyFilter = string.Join(", ", keyParameterNames);
+        return $"DELETE FROM {QuoteIdentifier(table)} WHERE {QuoteIdentifier(keyColumn)} IN ({keyFilter})";
+    }
+
     public virtual string GenerateCount(string table, string? whereClause = null)
     {
         var sql = $"SELECT COUNT(*) FROM {QuoteIdentifier(table)}";

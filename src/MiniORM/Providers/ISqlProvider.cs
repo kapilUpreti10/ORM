@@ -77,6 +77,39 @@ public interface ISqlProvider
     string GenerateDelete(string table, string whereClause, string keyColumn, string keyParameterName);
 
     /// <summary>
+    /// Generates a multi-row INSERT statement.
+    /// Each element of <paramref name="rowsParameterNames"/> is the ordered list of parameter
+    /// names for one VALUES tuple, so a single round-trip can insert an entire batch.
+    /// </summary>
+    string GenerateInsertMany(
+        string table,
+        IReadOnlyList<string> columns,
+        IReadOnlyList<IReadOnlyList<string>> rowsParameterNames);
+
+    /// <summary>
+    /// Generates a batched UPDATE statement that updates many rows in one round-trip.
+    /// Implementations typically use CASE expressions per column plus a key IN list.
+    /// </summary>
+    /// <param name="table">The target table.</param>
+    /// <param name="columns">The columns to update, shared by every row.</param>
+    /// <param name="rowsParameterNames">
+    /// Per row, the ordered list of parameter names for <paramref name="columns"/>.
+    /// </param>
+    /// <param name="keyColumn">The primary key column used to match rows.</param>
+    /// <param name="keyParameterNames">The key parameter name for each row.</param>
+    string GenerateUpdateMany(
+        string table,
+        IReadOnlyList<string> columns,
+        IReadOnlyList<IReadOnlyList<string>> rowsParameterNames,
+        string keyColumn,
+        IReadOnlyList<string> keyParameterNames);
+
+    /// <summary>
+    /// Generates a batched DELETE statement that removes many rows in one round-trip.
+    /// </summary>
+    string GenerateDeleteMany(string table, string keyColumn, IReadOnlyList<string> keyParameterNames);
+
+    /// <summary>
     /// Generates a COUNT query.
     /// </summary>
     string GenerateCount(string table, string? whereClause = null);

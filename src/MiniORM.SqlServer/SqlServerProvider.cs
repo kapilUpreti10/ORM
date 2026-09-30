@@ -131,6 +131,81 @@ public sealed class SqlServerProvider : ISqlProvider
     }
 
     /// <inheritdoc />
+    public string GenerateInsertMany(
+        string table,
+        IReadOnlyList<string> columns,
+        IReadOnlyList<IReadOnlyList<string>> rowsParameterNames)
+    {
+        if (columns.Count == 0)
+        {
+            throw new ArgumentException("At least one column is required for a batch insert.", nameof(columns));
+        }
+
+        if (rowsParameterNames.Count == 0)
+        {
+            throw new ArgumentException("At least one row is required for a batch insert.", nameof(rowsParameterNames));
+        }
+
+        var quotedColumns = string.Join(", ", columns.Select(QuoteIdentifier));
+        var valueTuples = rowsParameterNames
+            .Select(row => $"({string.Join(", ", row)})")
+            .ToList();
+
+        return $"INSERT INTO {QuoteIdentifier(table)} ({quotedColumns}) VALUES {string.Join(", ", valueTuples)}";
+    }
+
+    /// <inheritdoc />
+    public string GenerateUpdateMany(
+        string table,
+        IReadOnlyList<string> columns,
+        IReadOnlyList<IReadOnlyList<string>> rowsParameterNames,
+        string keyColumn,
+        IReadOnlyList<string> keyParameterNames)
+    {
+        if (columns.Count == 0)
+        {
+            throw new ArgumentException("At least one column is required for a batch update.", nameof(columns));
+        }
+
+        if (rowsParameterNames.Count == 0)
+        {
+            throw new ArgumentException("At least one row is required for a batch update.", nameof(rowsParameterNames));
+        }
+
+        if (rowsParameterNames.Count != keyParameterNames.Count)
+        {
+            throw new ArgumentException(
+                "Each row must supply exactly one key parameter for a batch update.",
+                nameof(keyParameterNames));
+        }
+
+        var quotedKeyColumn = QuoteIdentifier(keyColumn);
+        var assignments = columns.Select((column, columnIndex) =>
+        {
+            var cases = rowsParameterNames.Select((row, rowIndex) =>
+                $"WHEN {quotedKeyColumn} = {keyParameterNames[rowIndex]} THEN {row[columnIndex]}");
+
+            return $"{QuoteIdentifier(column)} = CASE {string.Join(" ", cases)} ELSE {QuoteIdentifier(column)} END";
+        });
+
+        var keyFilter = string.Join(", ", keyParameterNames);
+
+        return $"UPDATE {QuoteIdentifier(table)} SET {string.Join(", ", assignments)} WHERE {quotedKeyColumn} IN ({keyFilter})";
+    }
+
+    /// <inheritdoc />
+    public string GenerateDeleteMany(string table, string keyColumn, IReadOnlyList<string> keyParameterNames)
+    {
+        if (keyParameterNames.Count == 0)
+        {
+            throw new ArgumentException("At least one key is required for a batch delete.", nameof(keyParameterNames));
+        }
+
+        var keyFilter = string.Join(", ", keyParameterNames);
+        return $"DELETE FROM {QuoteIdentifier(table)} WHERE {QuoteIdentifier(keyColumn)} IN ({keyFilter})";
+    }
+
+    /// <inheritdoc />
     public string GenerateCount(string table, string? whereClause = null)
     {
         var sql = $"SELECT COUNT(*) FROM {QuoteIdentifier(table)}";
