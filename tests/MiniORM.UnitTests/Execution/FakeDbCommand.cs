@@ -14,6 +14,9 @@ internal sealed partial class FakeDbCommand : DbCommand
     private readonly FakeDbConnection _connection;
     private readonly DataTable _dataTable;
     private string _commandText = string.Empty;
+    private int _insertRowCount;
+
+    private int InsertRowCount => _insertRowCount;
 
     public FakeDbCommand(FakeDbConnection connection, DataTable dataTable)
     {
@@ -56,8 +59,7 @@ internal sealed partial class FakeDbCommand : DbCommand
 
         if (text.Contains("INSERT"))
         {
-            ExecuteInsertAndGetIdentity();
-            return 1;
+            return ExecuteInsertAndGetIdentity() is null ? 0 : InsertRowCount;
         }
 
         return 0;
@@ -87,6 +89,7 @@ internal sealed partial class FakeDbCommand : DbCommand
 
     private object? ExecuteInsertAndGetIdentity()
     {
+        _insertRowCount = 0;
         var match = InsertColumnsValuesRegex().Match(_commandText);
         if (!match.Success)
         {
@@ -97,52 +100,122 @@ internal sealed partial class FakeDbCommand : DbCommand
             .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Select(c => c.Trim().Trim('[', ']'))
             .ToList();
-        var values = match.Groups[2].Value
-            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Select(v => v.Trim())
-            .ToList();
-
-        var row = _dataTable.NewRow();
-        for (int i = 0; i < columns.Count && i < values.Count; i++)
-        {
-            var column = _dataTable.Columns[columns[i]];
-            if (column is null)
-            {
-                continue;
-            }
-
-            row[column] = ConvertParamValue(GetParameterValue(values[i]), column.DataType);
-        }
 
         // Identity column is the table column not present in the insertion list.
-        object? identity = null;
         var identityColumn = _dataTable.Columns.Cast<DataColumn>()
             .FirstOrDefault(c => !columns.Contains(c.ColumnName, StringComparer.OrdinalIgnoreCase));
 
-        if (identityColumn is not null)
+        var valueTuples = ParseValueTupleRows(match.Groups["values"].Value);
+        if (valueTuples.Count == 0)
         {
-            int maxValue = 0;
-            foreach (DataRow existingRow in _dataTable.Rows)
-            {
-                var current = existingRow[identityColumn];
-                if (current is not null && current != DBNull.Value)
-                {
-                    maxValue = Math.Max(maxValue, Convert.ToInt32(current));
-                }
-            }
-
-            identity = maxValue + 1;
-            row[identityColumn] = identity;
+            return null;
         }
 
-        _dataTable.Rows.Add(row);
+        var identityValues = new List<object?>();
+        object? lastIdentity = null;
+
+        foreach (var values in valueTuples)
+        {
+            var row = _dataTable.NewRow();
+            for (int i = 0; i < columns.Count && i < values.Count; i++)
+            {
+                var column = _dataTable.Columns[columns[i]];
+                if (column is null)
+                {
+                    continue;
+                }
+
+                row[column] = ConvertParamValue(GetParameterValue(values[i]), column.DataType);
+            }
+
+            object? identity = null;
+            if (identityColumn is not null)
+            {
+                int maxValue = 0;
+                foreach (DataRow existingRow in _dataTable.Rows)
+                {
+                    var current = existingRow[identityColumn];
+                    if (current is not null && current != DBNull.Value)
+                    {
+                        maxValue = Math.Max(maxValue, Convert.ToInt32(current));
+                    }
+                }
+
+                identity = maxValue + 1;
+                row[identityColumn] = identity;
+            }
+
+            identityValues.Add(identity);
+            lastIdentity = identity;
+            _dataTable.Rows.Add(row);
+            _insertRowCount++;
+        }
+
         _dataTable.AcceptChanges();
-        return identity;
+        return lastIdentity;
+    }
+
+    /// <summary>
+    /// Splits an INSERT VALUES body into one row of parameter names per value tuple.
+    /// Handles the multi-row form: <c>(@p0_A, @p0_B), (@p1_A, @p1_B)</c>.
+    /// </summary>
+    private static List<List<string>> ParseValueTupleRows(string valuesBody)
+    {
+        var rows = new List<List<string>>();
+        var depth = 0;
+        var current = new List<string>();
+        var buffer = new System.Text.StringBuilder();
+
+        foreach (var ch in valuesBody)
+        {
+            switch (ch)
+            {
+                case '(':
+                    if (depth == 0 && buffer.Length == 0 && current.Count == 0)
+                    {
+                        depth = 1;
+                        continue;
+                    }
+                    buffer.Append(ch);
+                    break;
+                case ')':
+                    if (depth == 1)
+                    {
+                        current.Add(buffer.ToString().Trim());
+                        buffer.Clear();
+                        rows.Add(current);
+                        current = new List<string>();
+                        depth = 0;
+                        continue;
+                    }
+                    buffer.Append(ch);
+                    break;
+                case ',' when depth == 1:
+                    current.Add(buffer.ToString().Trim());
+                    buffer.Clear();
+                    break;
+                default:
+                    if (depth == 1)
+                    {
+                        buffer.Append(ch);
+                    }
+                    break;
+            }
+        }
+
+        return rows;
     }
 
     private int ExecuteUpdate()
     {
         var rows = ApplyWhereClause();
+        var caseAssignments = ParseCaseAssignments();
+
+        if (caseAssignments.Count > 0)
+        {
+            return ExecuteBatchedCaseUpdate(rows, caseAssignments);
+        }
+
         var assignments = ParseSetAssignments();
 
         foreach (var row in rows)
@@ -161,6 +234,105 @@ internal sealed partial class FakeDbCommand : DbCommand
 
         _dataTable.AcceptChanges();
         return rows.Length;
+    }
+
+    private int ExecuteBatchedCaseUpdate(
+        DataRow[] rows,
+        List<(string KeyColumn, string Column, List<(string KeyParameter, string ValueParameter)> Cases)> caseAssignments)
+    {
+        foreach (var row in rows)
+        {
+            foreach (var (keyColumn, column, cases) in caseAssignments)
+            {
+                var dataColumn = _dataTable.Columns[column];
+                var keyDataColumn = _dataTable.Columns[keyColumn];
+                if (dataColumn is null || keyDataColumn is null)
+                {
+                    continue;
+                }
+
+                foreach (var (keyParameter, valueParameter) in cases)
+                {
+                    var keyValue = GetParameterValue(keyParameter);
+                    if (keyValue is null || keyValue is DBNull)
+                    {
+                        continue;
+                    }
+
+                    var convertedKey = ConvertParamValue(keyValue, keyDataColumn.DataType);
+                    if (!Equals(row[keyDataColumn], convertedKey))
+                    {
+                        continue;
+                    }
+
+                    row[dataColumn] = ConvertParamValue(GetParameterValue(valueParameter), dataColumn.DataType);
+                    break;
+                }
+            }
+        }
+
+        _dataTable.AcceptChanges();
+        return rows.Length;
+    }
+
+    /// <summary>
+    /// Parses batched CASE assignments of the form
+    /// <c>[Col] = CASE WHEN [Key] = @k THEN @v ... ELSE [Col] END</c>.
+    /// </summary>
+    private List<(string KeyColumn, string Column, List<(string KeyParameter, string ValueParameter)> Cases)> ParseCaseAssignments()
+    {
+        var results = new List<(string, string, List<(string, string)>)>();
+        var setMatch = SetClauseRegex().Match(_commandText);
+        if (!setMatch.Success)
+        {
+            return results;
+        }
+
+        var parts = setMatch.Groups[1].Value
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+        foreach (var part in parts)
+        {
+            var equalsIndex = part.IndexOf('=');
+            if (equalsIndex < 0)
+            {
+                continue;
+            }
+
+            var column = part[..equalsIndex].Trim().Trim('[', ']');
+            var valueExpression = part[(equalsIndex + 1)..].Trim();
+
+            var caseMatches = CaseAssignmentRegex().Matches(valueExpression);
+            if (caseMatches.Count == 0)
+            {
+                continue;
+            }
+
+            var cases = new List<(string, string)>();
+            string? keyColumn = null;
+
+            foreach (Match caseMatch in caseMatches)
+            {
+                var keyPart = caseMatch.Groups[1].Value.Trim();
+                var valuePart = caseMatch.Groups[2].Value.Trim();
+
+                var keyTokens = keyPart.Split('=', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+                if (keyTokens.Length != 2)
+                {
+                    continue;
+                }
+
+                keyColumn ??= keyTokens[0].Trim().Trim('[', ']');
+                cases.Add((keyTokens[1].Trim(), valuePart.Trim()));
+            }
+
+            if (keyColumn is not null && cases.Count > 0)
+            {
+                results.Add((keyColumn, column, cases));
+            }
+        }
+
+        return results;
     }
 
     private int ExecuteDelete()
@@ -373,7 +545,17 @@ internal sealed partial class FakeDbCommand : DbCommand
 
         foreach (var condition in conditions)
         {
-            var trimmed = condition.Trim('(', ')', ' ');
+            var trimmed = condition.Trim();
+
+            var inFilter = ConvertInCondition(trimmed);
+            if (!string.IsNullOrEmpty(inFilter))
+            {
+                filters.Add(inFilter);
+                continue;
+            }
+
+            trimmed = trimmed.Trim('(', ')', ' ');
+
             var filter = ConvertSingleCondition(trimmed);
             if (!string.IsNullOrEmpty(filter))
             {
@@ -382,6 +564,51 @@ internal sealed partial class FakeDbCommand : DbCommand
         }
 
         return filters.Count > 0 ? string.Join(" AND ", filters) : string.Empty;
+    }
+
+    /// <summary>
+    /// Converts a batched key filter such as <c>[Id] IN (@p0_Id, @p1_Id)</c> into the
+    /// equivalent DataTable filter expression using the resolved parameter values.
+    /// </summary>
+    private string ConvertInCondition(string condition)
+    {
+        var match = InConditionRegex().Match(condition);
+        if (!match.Success)
+        {
+            return string.Empty;
+        }
+
+        var column = match.Groups[1].Value.Trim().Trim('[', ']');
+        var col = _dataTable.Columns[column];
+        if (col is null)
+        {
+            return string.Empty;
+        }
+
+        var rawValues = match.Groups[2].Value
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+        var values = new List<string>();
+        foreach (var raw in rawValues)
+        {
+            var paramValue = GetParameterValue(raw);
+            if (paramValue is null || paramValue is DBNull)
+            {
+                continue;
+            }
+
+            var converted = ConvertParamValue(paramValue, col.DataType);
+            values.Add(col.DataType == typeof(string)
+                ? $"'{Convert.ToString(converted)?.Replace("'", "''")}'"
+                : Convert.ToString(converted) ?? "null");
+        }
+
+        if (values.Count == 0)
+        {
+            return "1=0";
+        }
+
+        return $"{column} IN ({string.Join(", ", values)})";
     }
 
     private string ConvertSingleCondition(string condition)
@@ -472,11 +699,17 @@ internal sealed partial class FakeDbCommand : DbCommand
     [GeneratedRegex(@"^(.+?)\s*(=|<>|!=|>=|<=|>|<)\s*(.+)$", RegexOptions.Compiled)]
     private static partial Regex ComparisonRegex();
 
-    [GeneratedRegex(@"INSERT\s+INTO\s+[^\s]+\s*\((.+?)\)\s*VALUES\s*\((.+?)\)", RegexOptions.IgnoreCase | RegexOptions.Compiled)]
+    [GeneratedRegex(@"INSERT\s+INTO\s+[^\s]+\s*\((.+?)\)\s*VALUES\s*(?<values>[^;]+?)(?:\s*;.*)?$", RegexOptions.IgnoreCase | RegexOptions.Compiled)]
     private static partial Regex InsertColumnsValuesRegex();
 
     [GeneratedRegex(@"SET\s+(.+?)\s+WHERE\s+", RegexOptions.IgnoreCase | RegexOptions.Compiled)]
     private static partial Regex SetClauseRegex();
+
+    [GeneratedRegex(@"CASE\s+WHEN\s+(.+?)\s+THEN\s+(.+?)\s+END", RegexOptions.IgnoreCase | RegexOptions.Compiled)]
+    private static partial Regex CaseAssignmentRegex();
+
+    [GeneratedRegex(@"^\[?(?<column>[A-Za-z_][A-Za-z0-9_]*)\]?\s+IN\s*\((?<values>.+)\)$", RegexOptions.IgnoreCase | RegexOptions.Compiled)]
+    private static partial Regex InConditionRegex();
 
     [GeneratedRegex(@"SELECT\s+(.+?)\s+FROM", RegexOptions.IgnoreCase | RegexOptions.Compiled)]
     private static partial Regex SelectColumnsRegex();
