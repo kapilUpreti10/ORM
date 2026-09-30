@@ -302,7 +302,7 @@ internal sealed partial class FakeDbCommand : DbCommand
             var column = part[..equalsIndex].Trim().Trim('[', ']');
             var valueExpression = part[(equalsIndex + 1)..].Trim();
 
-            var caseMatches = CaseAssignmentRegex().Matches(valueExpression);
+            var caseMatches = WhenThenRegex().Matches(valueExpression);
             if (caseMatches.Count == 0)
             {
                 continue;
@@ -313,8 +313,8 @@ internal sealed partial class FakeDbCommand : DbCommand
 
             foreach (Match caseMatch in caseMatches)
             {
-                var keyPart = caseMatch.Groups[1].Value.Trim();
-                var valuePart = caseMatch.Groups[2].Value.Trim();
+                var keyPart = caseMatch.Groups["key"].Value.Trim();
+                var valuePart = caseMatch.Groups["value"].Value.Trim();
 
                 var keyTokens = keyPart.Split('=', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
                 if (keyTokens.Length != 2)
@@ -323,7 +323,7 @@ internal sealed partial class FakeDbCommand : DbCommand
                 }
 
                 keyColumn ??= keyTokens[0].Trim().Trim('[', ']');
-                cases.Add((keyTokens[1].Trim(), valuePart.Trim()));
+                cases.Add((keyTokens[1].Trim(), valuePart));
             }
 
             if (keyColumn is not null && cases.Count > 0)
@@ -705,8 +705,8 @@ internal sealed partial class FakeDbCommand : DbCommand
     [GeneratedRegex(@"SET\s+(.+?)\s+WHERE\s+", RegexOptions.IgnoreCase | RegexOptions.Compiled)]
     private static partial Regex SetClauseRegex();
 
-    [GeneratedRegex(@"CASE\s+WHEN\s+(.+?)\s+THEN\s+(.+?)\s+END", RegexOptions.IgnoreCase | RegexOptions.Compiled)]
-    private static partial Regex CaseAssignmentRegex();
+    [GeneratedRegex(@"WHEN\s+(?<key>.+?)\s+THEN\s+(?<value>@[^\s]+)", RegexOptions.IgnoreCase | RegexOptions.Compiled)]
+    private static partial Regex WhenThenRegex();
 
     [GeneratedRegex(@"^\[?(?<column>[A-Za-z_][A-Za-z0-9_]*)\]?\s+IN\s*\((?<values>.+)\)$", RegexOptions.IgnoreCase | RegexOptions.Compiled)]
     private static partial Regex InConditionRegex();
