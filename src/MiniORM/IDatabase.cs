@@ -194,6 +194,59 @@ public interface IDatabase : IDisposable, IAsyncDisposable
     Task<bool> DeleteAsync<T>(T entity, CancellationToken cancellationToken = default) where T : class;
 
     /// <summary>
+    /// Inserts many entities using batched multi-row INSERT statements.
+    /// Large collections are automatically split into chunks so a single command never
+    /// exceeds the provider's parameter limit.
+    /// </summary>
+    /// <typeparam name="T">Entity type.</typeparam>
+    /// <param name="entities">Entities to insert. Generated keys are not written back.</param>
+    /// <returns>Number of entities inserted.</returns>
+    int InsertMany<T>(IEnumerable<T> entities) where T : class;
+
+    /// <summary>
+    /// Inserts many entities using batched multi-row INSERT statements (async).
+    /// </summary>
+    /// <typeparam name="T">Entity type.</typeparam>
+    /// <param name="entities">Entities to insert. Generated keys are not written back.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>Number of entities inserted.</returns>
+    Task<int> InsertManyAsync<T>(IEnumerable<T> entities, CancellationToken cancellationToken = default) where T : class;
+
+    /// <summary>
+    /// Updates many entities in a single batched UPDATE statement per chunk.
+    /// </summary>
+    /// <typeparam name="T">Entity type.</typeparam>
+    /// <param name="entities">Entities to update, matched by primary key.</param>
+    /// <returns>Number of rows affected.</returns>
+    int UpdateMany<T>(IEnumerable<T> entities) where T : class;
+
+    /// <summary>
+    /// Updates many entities in a single batched UPDATE statement per chunk (async).
+    /// </summary>
+    /// <typeparam name="T">Entity type.</typeparam>
+    /// <param name="entities">Entities to update, matched by primary key.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>Number of rows affected.</returns>
+    Task<int> UpdateManyAsync<T>(IEnumerable<T> entities, CancellationToken cancellationToken = default) where T : class;
+
+    /// <summary>
+    /// Deletes many entities in a single batched DELETE statement per chunk.
+    /// </summary>
+    /// <typeparam name="T">Entity type.</typeparam>
+    /// <param name="entities">Entities to delete, matched by primary key.</param>
+    /// <returns>Number of rows deleted.</returns>
+    int DeleteMany<T>(IEnumerable<T> entities) where T : class;
+
+    /// <summary>
+    /// Deletes many entities in a single batched DELETE statement per chunk (async).
+    /// </summary>
+    /// <typeparam name="T">Entity type.</typeparam>
+    /// <param name="entities">Entities to delete, matched by primary key.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>Number of rows deleted.</returns>
+    Task<int> DeleteManyAsync<T>(IEnumerable<T> entities, CancellationToken cancellationToken = default) where T : class;
+
+    /// <summary>
     /// Executes a raw SQL query and materializes results.
     /// </summary>
     /// <typeparam name="T">Entity type.</typeparam>
