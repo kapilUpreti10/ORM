@@ -780,9 +780,9 @@ Phase 12 — Projection & Raw SQL
 
 Phase 13 — Batch Operations
 
-- [ ] InsertMany
-- [ ] UpdateMany
-- [ ] DeleteMany
+- [x] InsertMany
+- [x] UpdateMany
+- [x] DeleteMany
 
 Phase 14 — Configuration API
 
