@@ -26,6 +26,10 @@ public static class DatabaseConfiguration
         configure(configuration);
         configuration.Validate();
         ConfigurationCache.Set(configuration);
+
+        // Metadata may already be cached from a previous operation using convention
+        // mapping. Invalidate it so the new configuration takes effect immediately.
+        Metadata.MetadataCache.Remove(typeof(T));
     }
 
     /// <summary>
