@@ -4,6 +4,7 @@ using MiniORM.Metadata;
 
 namespace MiniORM.UnitTests.Mapping;
 
+[Collection("ConfigurationState")]
 public class MetadataBuilderTests : IDisposable
 {
     public MetadataBuilderTests()

@@ -6,6 +6,7 @@ using Xunit;
 
 namespace MiniORM.UnitTests.Relationships;
 
+[Collection("ConfigurationState")]
 public class ForeignKeyMetadataTests : IDisposable
 {
     public ForeignKeyMetadataTests()

@@ -6,6 +6,7 @@ using Xunit;
 
 namespace MiniORM.UnitTests.Materialization;
 
+[Collection("ConfigurationState")]
 public class MaterializerAsyncTests
 {
     private class TestProduct
