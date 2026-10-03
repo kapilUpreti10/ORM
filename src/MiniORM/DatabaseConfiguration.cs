@@ -24,6 +24,7 @@ public static class DatabaseConfiguration
     {
         var configuration = new EntityConfiguration<T>();
         configure(configuration);
+        configuration.Validate();
         ConfigurationCache.Set(configuration);
     }
 
