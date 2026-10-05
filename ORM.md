@@ -805,8 +805,8 @@ Phase 16 — Testing & Documentation
 Phase 17 — Performance Optimization
 
 - [ ] Compiled materializers
-- [ ] Metadata caching optimization
-- [ ] Benchmarking
+- [x] Metadata caching optimization
+- [x] Benchmarking
 
 Phase 18 — Additional Providers
 
