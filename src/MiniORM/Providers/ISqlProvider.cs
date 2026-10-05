@@ -1,4 +1,5 @@
 using System.Data.Common;
+using MiniORM.Schema;
 
 namespace MiniORM.Providers;
 
@@ -108,6 +109,14 @@ public interface ISqlProvider
     /// Generates a batched DELETE statement that removes many rows in one round-trip.
     /// </summary>
     string GenerateDeleteMany(string table, string keyColumn, IReadOnlyList<string> keyParameterNames);
+
+    /// <summary>
+    /// Generates a CREATE TABLE statement for the given column definitions.
+    /// </summary>
+    /// <param name="table">The table name (already schema-qualified if applicable).</param>
+    /// <param name="columns">The column definitions describing the table shape.</param>
+    /// <returns>A CREATE TABLE DDL statement.</returns>
+    string GenerateCreateTable(string table, IReadOnlyList<ColumnDefinition> columns);
 
     /// <summary>
     /// Generates a COUNT query.
