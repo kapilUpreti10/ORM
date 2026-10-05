@@ -291,10 +291,10 @@ public interface IDatabase : IDisposable, IAsyncDisposable
     /// <summary>
     /// Creates database tables for the given entity types using generated DDL.
     /// </summary>
-    /// <param name="cancellationToken">Cancellation token.</param>
     /// <param name="entityTypes">Entity types whose tables should be created.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>A task that completes when all tables are created.</returns>
-    Task CreateTablesAsync(CancellationToken cancellationToken = default, params Type[] entityTypes);
+    Task CreateTablesAsync(IReadOnlyList<Type> entityTypes, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Executes multiple operations within a transaction.

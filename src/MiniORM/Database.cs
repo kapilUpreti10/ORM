@@ -1386,8 +1386,8 @@ public class Database : IDatabase
 
     /// <inheritdoc />
     public virtual async Task CreateTablesAsync(
-        CancellationToken cancellationToken = default,
-        params Type[] entityTypes)
+        IReadOnlyList<Type> entityTypes,
+        CancellationToken cancellationToken = default)
     {
         EnsureNotDisposed();
 
