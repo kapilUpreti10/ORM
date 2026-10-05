@@ -1385,6 +1385,52 @@ public class Database : IDatabase
     }
 
     /// <inheritdoc />
+    public virtual async Task CreateTablesAsync(
+        CancellationToken cancellationToken = default,
+        params Type[] entityTypes)
+    {
+        EnsureNotDisposed();
+
+        var statements = BuildCreateTableStatements(entityTypes);
+        var stopwatch = Stopwatch.StartNew();
+
+        try
+        {
+            var connection = await GetOpenConnectionAsync().ConfigureAwait(false);
+            await using var command = connection.CreateCommand();
+
+            foreach (var sql in statements)
+            {
+                command.CommandText = sql;
+                await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            stopwatch.Stop();
+
+            Logger.Log(new LogEntry(
+                $"Created {statements.Count} table(s).",
+                string.Join("; ", statements),
+                null,
+                stopwatch.ElapsedMilliseconds));
+        }
+        catch (Exception ex) when (ex is not OrmException)
+        {
+            stopwatch.Stop();
+
+            Logger.Log(new LogEntry(
+                $"Schema creation failed: {ex.Message}",
+                string.Join("; ", statements),
+                null,
+                stopwatch.ElapsedMilliseconds));
+
+            throw new DatabaseException(
+                "Failed to create tables.",
+                string.Join("; ", statements),
+                ex);
+        }
+    }
+
+    /// <inheritdoc />
     public virtual void Transaction(Action action)
     {
         EnsureNotDisposed();
