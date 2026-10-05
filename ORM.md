@@ -810,6 +810,6 @@ Phase 17 — Performance Optimization
 
 Phase 18 — Additional Providers
 
-- [ ] PostgreSQL provider
-- [ ] SQLite provider
-- [ ] Provider selection API
+- [x] PostgreSQL provider
+- [x] SQLite provider
+- [x] Provider selection API
