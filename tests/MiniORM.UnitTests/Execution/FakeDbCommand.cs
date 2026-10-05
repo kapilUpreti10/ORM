@@ -47,6 +47,11 @@ internal sealed partial class FakeDbCommand : DbCommand
     {
         var text = _commandText.ToUpperInvariant();
 
+        if (text.Contains("CREATE TABLE"))
+        {
+            return ExecuteCreateTable();
+        }
+
         if (text.Contains("DELETE"))
         {
             return ExecuteDelete();
@@ -85,6 +90,105 @@ internal sealed partial class FakeDbCommand : DbCommand
         }
 
         return null;
+    }
+
+    private int ExecuteCreateTable()
+    {
+        var match = CreateTableRegex().Match(_commandText);
+        if (!match.Success)
+        {
+            return 0;
+        }
+
+        var columnList = match.Groups["columns"].Value;
+        var createdCount = 0;
+
+        foreach (var definition in SplitColumnDefinitions(columnList))
+        {
+            var parts = definition.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            if (parts.Length < 2)
+            {
+                continue;
+            }
+
+            var columnName = parts[0].Trim('[', ']');
+            var sqlType = parts[1].ToUpperInvariant();
+
+            if (_dataTable.Columns.Contains(columnName))
+            {
+                continue;
+            }
+
+            _dataTable.Columns.Add(columnName, MapSqlTypeToClrType(sqlType));
+            createdCount++;
+        }
+
+        return createdCount;
+    }
+
+    private static List<string> SplitColumnDefinitions(string columnList)
+    {
+        var definitions = new List<string>();
+        var current = new System.Text.StringBuilder();
+        var depth = 0;
+
+        foreach (var character in columnList)
+        {
+            if (character == '(')
+            {
+                depth++;
+            }
+            else if (character == ')')
+            {
+                depth--;
+            }
+
+            if (character == ',' && depth == 0)
+            {
+                AddDefinition();
+                continue;
+            }
+
+            current.Append(character);
+        }
+
+        AddDefinition();
+        return definitions;
+
+        void AddDefinition()
+        {
+            var value = current.ToString().Trim();
+            if (value.Length > 0)
+            {
+                definitions.Add(value);
+            }
+
+            current.Clear();
+        }
+    }
+
+    private static Type MapSqlTypeToClrType(string sqlType)
+    {
+        var baseType = sqlType.Split('(')[0].Trim();
+
+        return baseType switch
+        {
+            "INT" or "IDENTITY" => typeof(int),
+            "BIGINT" => typeof(long),
+            "SMALLINT" => typeof(short),
+            "TINYINT" => typeof(byte),
+            "BIT" => typeof(bool),
+            "DECIMAL" or "NUMERIC" => typeof(decimal),
+            "FLOAT" => typeof(double),
+            "REAL" => typeof(float),
+            "NVARCHAR" or "VARCHAR" or "NCHAR" or "CHAR" or "TEXT" => typeof(string),
+            "UNIQUEIDENTIFIER" => typeof(Guid),
+            "DATETIME2" or "DATETIME" => typeof(DateTime),
+            "DATETIMEOFFSET" => typeof(DateTimeOffset),
+            "TIME" => typeof(TimeSpan),
+            "VARBINARY" or "BINARY" or "IMAGE" => typeof(byte[]),
+            _ => typeof(string)
+        };
     }
 
     private object? ExecuteInsertAndGetIdentity()
@@ -713,4 +817,7 @@ internal sealed partial class FakeDbCommand : DbCommand
 
     [GeneratedRegex(@"SELECT\s+(.+?)\s+FROM", RegexOptions.IgnoreCase | RegexOptions.Compiled)]
     private static partial Regex SelectColumnsRegex();
+
+    [GeneratedRegex(@"CREATE\s+TABLE\s+[^\s(]+\s*\((?<columns>.+)\)\s*;?\s*$", RegexOptions.IgnoreCase | RegexOptions.Compiled)]
+    private static partial Regex CreateTableRegex();
 }
