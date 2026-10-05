@@ -283,6 +283,20 @@ public interface IDatabase : IDisposable, IAsyncDisposable
     Task<int> ExecuteAsync(string sql, object? parameters = null, CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Creates database tables for the given entity types using generated DDL.
+    /// </summary>
+    /// <param name="entityTypes">Entity types whose tables should be created.</param>
+    void CreateTables(params Type[] entityTypes);
+
+    /// <summary>
+    /// Creates database tables for the given entity types using generated DDL.
+    /// </summary>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <param name="entityTypes">Entity types whose tables should be created.</param>
+    /// <returns>A task that completes when all tables are created.</returns>
+    Task CreateTablesAsync(CancellationToken cancellationToken = default, params Type[] entityTypes);
+
+    /// <summary>
     /// Executes multiple operations within a transaction.
     /// If an exception occurs, the transaction is rolled back.
     /// </summary>

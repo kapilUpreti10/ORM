@@ -43,6 +43,8 @@ public class QueryTests
         public Task<int> InsertManyAsync<T>(IEnumerable<T> entities, CancellationToken cancellationToken = default) where T : class => throw new NotImplementedException();
         public int UpdateMany<T>(IEnumerable<T> entities) where T : class => throw new NotImplementedException();
         public Task<int> UpdateManyAsync<T>(IEnumerable<T> entities, CancellationToken cancellationToken = default) where T : class => throw new NotImplementedException();
+        public void CreateTables(params Type[] entityTypes) => throw new NotImplementedException();
+        public Task CreateTablesAsync(CancellationToken cancellationToken = default, params Type[] entityTypes) => throw new NotImplementedException();
         public int DeleteMany<T>(IEnumerable<T> entities) where T : class => throw new NotImplementedException();
         public Task<int> DeleteManyAsync<T>(IEnumerable<T> entities, CancellationToken cancellationToken = default) where T : class => throw new NotImplementedException();
         public IReadOnlyList<T> Sql<T>(string sql, object? parameters = null) where T : class => throw new NotImplementedException();

@@ -208,6 +208,8 @@ internal sealed class MockIdatabase : IDatabase
     public Task<bool> UpdateAsync<T>(T entity, CancellationToken cancellationToken = default) where T : class => Task.FromResult(false);
     public bool Delete<T>(object id) where T : class => false;
     public Task<bool> DeleteAsync<T>(object id, CancellationToken cancellationToken = default) where T : class => Task.FromResult(false);
+    public void CreateTables(params Type[] entityTypes) { }
+    public Task CreateTablesAsync(CancellationToken cancellationToken = default, params Type[] entityTypes) => Task.CompletedTask;
     public bool Delete<T>(T entity) where T : class => false;
     public Task<bool> DeleteAsync<T>(T entity, CancellationToken cancellationToken = default) where T : class => Task.FromResult(false);
     public int InsertMany<T>(IEnumerable<T> entities) where T : class => 0;
