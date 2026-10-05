@@ -19,7 +19,8 @@ internal class FakeDbProvider : ISqlProvider
     public string Name => "InMemory";
     public string ParameterPrefix => "@";
 
-    public virtual string QuoteIdentifier(string identifier) => $"[{identifier}]";
+    public virtual string QuoteIdentifier(string identifier)
+        => string.Join(".", identifier.Split('.').Select(part => $"[{part.Trim('[', ']')}]"));
 
     public virtual DbConnection CreateConnection(string connectionString)
     {

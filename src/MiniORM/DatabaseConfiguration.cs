@@ -33,11 +33,12 @@ public static class DatabaseConfiguration
     }
 
     /// <summary>
-    /// Clears all stored configurations.
+    /// Clears all stored configurations and any metadata built from them.
     /// Mainly useful for tests.
     /// </summary>
     public static void ClearConfigurations()
     {
         ConfigurationCache.Clear();
+        Metadata.MetadataCache.Clear();
     }
 }

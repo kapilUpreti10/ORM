@@ -104,4 +104,16 @@ public class ConfigurationCacheTests : IDisposable
 
         Assert.NotNull(ConfigurationCache.Get<User>());
     }
+
+    [Fact]
+    public void ClearConfigurations_AlsoClearsMetadataBuiltFromConfiguration()
+    {
+        DatabaseConfiguration.Configure<User>(x => x.Table("configured_users"));
+        Assert.Equal("configured_users", Metadata.MetadataCache.Get<User>().TableName);
+
+        DatabaseConfiguration.ClearConfigurations();
+
+        Assert.Null(ConfigurationCache.Get<User>());
+        Assert.Equal("Users", Metadata.MetadataCache.Get<User>().TableName);
+    }
 }
