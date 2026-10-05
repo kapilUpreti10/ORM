@@ -792,8 +792,8 @@ Phase 14 — Configuration API
 
 Phase 15 — Schema Generation
 
-- [ ] CreateTables()
-- [ ] Basic DDL generation
+- [x] CreateTables()
+- [x] Basic DDL generation
 
 Phase 16 — Testing & Documentation
 
